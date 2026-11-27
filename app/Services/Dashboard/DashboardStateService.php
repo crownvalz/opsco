@@ -7,6 +7,7 @@ use App\Models\MaintenanceIssue;
 use App\Models\RcsaAssessment;
 use App\Models\RcsaTemplate;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -23,6 +24,7 @@ class DashboardStateService
             'state' => $this->state(),
             'options' => $this->options->all(),
             'rcsaPendingApprovals' => $this->pendingApprovalsForPayload(),
+            'pendingIssuesByBranch' => $this->pendingIssuesByBranch(),
         ];
     }
 
@@ -37,16 +39,76 @@ class DashboardStateService
 
     public function persist(array $state): void
     {
-        DB::transaction(function () use ($state) {
-            $this->syncMaintenance($state['maintenance'] ?? []);
-            $this->syncLicences($state['licences'] ?? []);
+        $user = $this->currentUser();
+
+        if ($user?->isBranch()) {
+            $branchName = $user->loadMissing('branch')->branch?->name;
+            if (! $branchName) {
+                abort(403, 'Your account is not linked to a branch.');
+            }
+
+            $state['maintenance'] = $this->filterRowsForBranch($state['maintenance'] ?? [], $branchName);
+            $state['licences'] = $this->filterRowsForBranch($state['licences'] ?? [], $branchName);
+            $state['rcsa'] = $this->filterRowsForBranch($state['rcsa'] ?? [], $branchName);
+        } elseif ($user && ! $user->isHeadOfficeAdmin()) {
+            abort(403, 'Only Head Office Admin can bulk-save the full dashboard dataset.');
+        }
+
+        DB::transaction(function () use ($state, $user) {
+            $this->syncMaintenance($state['maintenance'] ?? [], $user);
+            $this->syncLicences($state['licences'] ?? [], $user);
             $this->syncRcsa($state['rcsa'] ?? []);
         });
     }
 
+    /**
+     * Open / in-progress maintenance issues grouped by branch for oversight roles.
+     *
+     * @return list<array{branch: string, open: int, inProgress: int, total: int, issues: list<array<string, mixed>>}>
+     */
+    public function pendingIssuesByBranch(): array
+    {
+        $user = $this->currentUser();
+        if (! $user?->canOverseeBranches()) {
+            return [];
+        }
+
+        $rows = MaintenanceIssue::with(['branch:id,name', 'category:id,name', 'officer:id,name'])
+            ->whereIn('status', ['Open', 'In Progress'])
+            ->orderBy('branch_id')
+            ->orderByDesc('id')
+            ->get();
+
+        return $rows
+            ->groupBy(fn (MaintenanceIssue $row) => $row->branch?->name ?: 'Unknown')
+            ->map(function ($group, string $branch) {
+                $open = $group->where('status', 'Open')->count();
+                $inProgress = $group->where('status', 'In Progress')->count();
+
+                return [
+                    'branch' => $branch,
+                    'open' => $open,
+                    'inProgress' => $inProgress,
+                    'total' => $open + $inProgress,
+                    'issues' => $group->map(fn (MaintenanceIssue $row) => [
+                        'id' => $row->id,
+                        'title' => $row->title,
+                        'category' => $row->category?->name ?? '',
+                        'priority' => $row->priority,
+                        'officer' => $row->officer?->name ?? '',
+                        'targetDate' => $row->target_date?->format('Y-m-d') ?? '',
+                        'status' => $row->status,
+                    ])->values()->all(),
+                ];
+            })
+            ->sortByDesc('total')
+            ->values()
+            ->all();
+    }
+
     private function maintenanceRows()
     {
-        return MaintenanceIssue::with(['branch:id,name', 'category:id,name', 'officer:id,name'])
+        return $this->scopedBranchQuery(MaintenanceIssue::with(['branch:id,name', 'category:id,name', 'officer:id,name']))
             ->orderByDesc('id')
             ->get()
             ->map(fn (MaintenanceIssue $row) => [
@@ -64,7 +126,7 @@ class DashboardStateService
 
     private function licenceRows()
     {
-        return Licence::with(['branch:id,name', 'category:id,name'])
+        return $this->scopedBranchQuery(Licence::with(['branch:id,name', 'category:id,name']))
             ->orderByDesc('id')
             ->get()
             ->map(fn (Licence $row) => [
@@ -83,11 +145,11 @@ class DashboardStateService
     {
         $user = $this->currentUser();
 
-        $query = RcsaAssessment::with([
+        $query = $this->scopedBranchQuery(RcsaAssessment::with([
             'branch:id,name',
             'template.category:id,name',
             'template:id,category_id,item,approval_status,is_active,proposed_by_branch_id',
-        ])
+        ]))
             ->whereHas('template', function ($builder) use ($user) {
                 if ($user instanceof User) {
                     $builder->visibleTo($user);
@@ -100,7 +162,7 @@ class DashboardStateService
         return $query->get()
             ->map(function (RcsaAssessment $row) use ($user) {
                 $approvalStatus = $row->template?->approval_status ?? RcsaTemplate::APPROVAL_APPROVED;
-                $isHq = $user?->isHq() ?? false;
+                $isAdmin = $user?->isHeadOfficeAdmin() ?? false;
 
                 return [
                     'id' => $row->id,
@@ -113,8 +175,8 @@ class DashboardStateService
                     'targetDate' => $row->target_date?->format('Y-m-d') ?? '',
                     'approvalStatus' => $approvalStatus,
                     'templateId' => $row->rcsa_template_id,
-                    'canEditStructure' => $isHq,
-                    'canDelete' => $isHq,
+                    'canEditStructure' => $isAdmin,
+                    'canDelete' => $isAdmin,
                 ];
             })
             ->values();
@@ -126,7 +188,7 @@ class DashboardStateService
     private function pendingApprovalsForPayload(): array
     {
         $user = $this->currentUser();
-        if (! $user?->isHq()) {
+        if (! $user?->canApproveRcsaItems()) {
             return [];
         }
 
@@ -147,6 +209,34 @@ class DashboardStateService
             ->all();
     }
 
+    /**
+     * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
+     */
+    private function scopedBranchQuery(Builder $query): Builder
+    {
+        $user = $this->currentUser();
+        if ($user?->isBranch() && $user->branch_id) {
+            $query->where('branch_id', $user->branch_id);
+        }
+
+        return $query;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function filterRowsForBranch(array $rows, string $branchName): array
+    {
+        return array_values(array_filter(
+            $rows,
+            fn (array $row) => ($row['branch'] ?? null) === $branchName
+        ));
+    }
+
     private function currentUser(): ?User
     {
         $user = Auth::user();
@@ -154,9 +244,11 @@ class DashboardStateService
         return $user instanceof User ? $user : null;
     }
 
-    private function syncMaintenance(array $items): void
+    private function syncMaintenance(array $items, ?User $user): void
     {
         $ids = [];
+        $branchOnly = $user?->isBranch() ?? false;
+        $branchId = $branchOnly ? $user?->branch_id : null;
 
         foreach ($items as $item) {
             $id = (int) $item['id'];
@@ -174,12 +266,18 @@ class DashboardStateService
         }
 
         $query = MaintenanceIssue::query();
+        if ($branchOnly && $branchId) {
+            $query->where('branch_id', $branchId);
+        }
+
         $ids === [] ? $query->delete() : $query->whereNotIn('id', $ids)->delete();
     }
 
-    private function syncLicences(array $items): void
+    private function syncLicences(array $items, ?User $user): void
     {
         $ids = [];
+        $branchOnly = $user?->isBranch() ?? false;
+        $branchId = $branchOnly ? $user?->branch_id : null;
 
         foreach ($items as $item) {
             $id = (int) $item['id'];
@@ -196,6 +294,10 @@ class DashboardStateService
         }
 
         $query = Licence::query();
+        if ($branchOnly && $branchId) {
+            $query->where('branch_id', $branchId);
+        }
+
         $ids === [] ? $query->delete() : $query->whereNotIn('id', $ids)->delete();
     }
 
@@ -210,7 +312,7 @@ class DashboardStateService
 
             if ($user?->isBranch()) {
                 $row = RcsaAssessment::query()->find($id);
-                if (! $row) {
+                if (! $row || ($user->branch_id && (int) $row->branch_id !== (int) $user->branch_id)) {
                     continue;
                 }
 
@@ -234,7 +336,7 @@ class DashboardStateService
             ]);
         }
 
-        if ($user?->isBranch()) {
+        if ($user?->isBranch() || ! $user?->isHeadOfficeAdmin()) {
             return;
         }
 

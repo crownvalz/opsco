@@ -36,18 +36,18 @@ Route::middleware('auth')->group(function () {
     Route::delete('/dashboard/records/{module}/{id}', [DashboardRecordController::class, 'destroy'])->name('dashboard.records.destroy');
 
     Route::get('/rcsa/item-approvals', [RcsaItemApprovalController::class, 'index'])
-        ->middleware('role:hq')
+        ->middleware('role:hq,director')
         ->name('rcsa.item-approvals.index');
     Route::post('/rcsa/item-approvals/{template}/approve', [RcsaItemApprovalController::class, 'approve'])
-        ->middleware('role:hq')
+        ->middleware('role:hq,director')
         ->name('rcsa.item-approvals.approve');
     Route::post('/rcsa/item-approvals/{template}/reject', [RcsaItemApprovalController::class, 'reject'])
-        ->middleware('role:hq')
+        ->middleware('role:hq,director')
         ->name('rcsa.item-approvals.reject');
 
     Route::get('/rcsa/reports', [RcsaReportController::class, 'index'])->name('rcsa.reports.index');
     Route::post('/rcsa/reports/periods', [RcsaReportController::class, 'storePeriod'])
-        ->middleware('role:hq')
+        ->middleware('role:hq,director')
         ->name('rcsa.reports.periods.store');
     Route::get('/rcsa/reports/periods/{period}', [RcsaReportController::class, 'show'])->name('rcsa.reports.periods.show');
     Route::get('/rcsa/reports/periods/{period}/checklist', [RcsaReportController::class, 'checklist'])->name('rcsa.reports.checklist');
@@ -55,7 +55,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/rcsa/reports/periods/{period}/unlock', [RcsaReportController::class, 'unlock'])
         ->name('rcsa.reports.unlock');
     Route::post('/rcsa/reports/periods/{period}/extend', [RcsaReportController::class, 'extend'])
-        ->middleware('role:hq')
+        ->middleware('role:hq,director')
         ->name('rcsa.reports.extend');
     Route::get('/rcsa/reports/branch-history', [RcsaReportController::class, 'branchHistory'])->name('rcsa.reports.branch-history');
     Route::get('/rcsa/reports/submissions/{submission}', [RcsaReportController::class, 'submission'])->name('rcsa.reports.submission');

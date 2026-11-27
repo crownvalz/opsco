@@ -61,7 +61,7 @@ class RegisterController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        $tab = $user->isHq() ? 'reports' : 'rcsa';
+        $tab = $user->canOverseeBranches() ? 'reports' : 'rcsa';
 
         return redirect('/?tab='.$tab)
             ->with('status', 'Account created. You are signed in as '.$user->name.'.');

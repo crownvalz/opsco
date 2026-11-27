@@ -10,7 +10,7 @@ trait ResolvesAuthBranch
     protected function authBranchName(Request $request): ?string
     {
         $user = $request->user();
-        if (! $user || $user->isHq()) {
+        if (! $user || $user->canOverseeBranches()) {
             return null;
         }
 
@@ -44,8 +44,15 @@ trait ResolvesAuthBranch
 
     protected function assertHq(Request $request): void
     {
-        if (! $request->user()?->isHq()) {
-            abort(403, 'Only Head Office can perform this action.');
+        if (! $request->user()?->isHeadOfficeAdmin()) {
+            abort(403, 'Only Head Office Admin can perform this action.');
+        }
+    }
+
+    protected function assertCanOversee(Request $request): void
+    {
+        if (! $request->user()?->canOverseeBranches()) {
+            abort(403, 'Only Head Office or Director of Operations can perform this action.');
         }
     }
 }

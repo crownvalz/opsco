@@ -25,6 +25,16 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
+        User::query()->updateOrCreate(
+            ['email' => 'director@mono.local'],
+            [
+                'name' => 'Director of Operations',
+                'password' => 'Password1',
+                'role' => User::ROLE_DIRECTOR,
+                'branch_id' => null,
+            ]
+        );
+
         $branch = Branch::query()->where('is_active', true)->orderBy('name')->first();
         if ($branch) {
             User::query()->updateOrCreate(

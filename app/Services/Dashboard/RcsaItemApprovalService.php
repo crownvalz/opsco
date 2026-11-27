@@ -39,8 +39,8 @@ class RcsaItemApprovalService
 
     public function approve(User $reviewer, int $templateId, ?string $notes = null): array
     {
-        if (! $reviewer->isHq()) {
-            throw new InvalidArgumentException('Only Head Office can approve RCSA items.');
+        if (! $reviewer->canApproveRcsaItems()) {
+            throw new InvalidArgumentException('Only Head Office or Director of Operations can approve RCSA items.');
         }
 
         return DB::transaction(function () use ($reviewer, $templateId, $notes) {
@@ -71,8 +71,8 @@ class RcsaItemApprovalService
 
     public function reject(User $reviewer, int $templateId, ?string $notes = null): array
     {
-        if (! $reviewer->isHq()) {
-            throw new InvalidArgumentException('Only Head Office can reject RCSA items.');
+        if (! $reviewer->canApproveRcsaItems()) {
+            throw new InvalidArgumentException('Only Head Office or Director of Operations can reject RCSA items.');
         }
 
         return DB::transaction(function () use ($reviewer, $templateId, $notes) {

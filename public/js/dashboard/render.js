@@ -30,8 +30,10 @@ window.DashboardRender = (function () {
         const licenceAlerts = appState.licences.filter((l) => getDaysRemaining(l.expiryDate) <= 30).length;
         const badgeMaint = document.getElementById('badgePendingCount');
         const badgeLicence = document.getElementById('badgeLicenceAlert');
+        const badgeRcsa = document.getElementById('badgeRcsaCount');
         if (badgeMaint) badgeMaint.textContent = pendingMaint;
         if (badgeLicence) badgeLicence.textContent = licenceAlerts;
+        if (badgeRcsa) badgeRcsa.textContent = appState.rcsa?.length || 0;
     }
 
     function renderKPIsMaintenance(data) {
@@ -123,7 +125,7 @@ window.DashboardRender = (function () {
         tbody.innerHTML = '';
 
         if (data.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-slate-400 dark:text-slate-500">No maintenance issues found.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="9" class="py-6 text-center text-slate-400 dark:text-slate-500">No maintenance issues found.</td></tr>`;
             return;
         }
 
@@ -138,10 +140,8 @@ window.DashboardRender = (function () {
                 <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
                     <td class="py-2.5 px-3 text-center font-mono text-slate-400 dark:text-slate-500 font-semibold whitespace-nowrap">#${item.id}</td>
                     <td class="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">${escapeHtml(item.branch)}</td>
-                    <td class="py-2.5 px-3 min-w-[220px] max-w-xs break-words whitespace-normal font-medium text-slate-800 dark:text-slate-200 leading-tight">
-                        <div>${escapeHtml(item.title)}</div>
-                        <span class="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-semibold">${escapeHtml(item.category)}</span>
-                    </td>
+                    <td class="py-2.5 px-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">${escapeHtml(item.category || '—')}</td>
+                    <td class="py-2.5 px-3 min-w-[220px] max-w-xs break-words whitespace-normal font-medium text-slate-800 dark:text-slate-200 leading-tight">${escapeHtml(item.title)}</td>
                     <td class="py-2.5 px-3 text-center whitespace-nowrap">
                         <span class="text-[10px] font-bold px-2 py-0.5 rounded border ${priorityColor}">${escapeHtml(item.priority)}</span>
                     </td>
@@ -163,6 +163,84 @@ window.DashboardRender = (function () {
                 </tr>
             `;
         });
+    }
+
+    function renderPendingIssuesByBranch(groups, selectedBranch = 'ALL') {
+        const panel = document.getElementById('pendingIssuesByBranchPanel');
+        const list = document.getElementById('pendingIssuesByBranchList');
+        const badge = document.getElementById('pendingIssuesTotalBadge');
+        const filter = document.getElementById('pendingIssuesBranchFilter');
+        if (!panel || !list) return;
+
+        const auth = window.OpsControl?.auth || {};
+        const canOversee = !!auth.canOversee || !!auth.isHq || !!auth.isDirector;
+        if (!canOversee) {
+            panel.classList.add('hidden');
+            return;
+        }
+
+        const rows = Array.isArray(groups) ? groups : [];
+        if (filter) {
+            const previous = selectedBranch || filter.value || 'ALL';
+            filter.innerHTML = [
+                '<option value="ALL">All branches</option>',
+                ...rows.map((row) => `<option value="${escapeHtml(row.branch)}">${escapeHtml(row.branch)} (${row.total})</option>`),
+            ].join('');
+            filter.value = rows.some((row) => row.branch === previous) || previous === 'ALL' ? previous : 'ALL';
+        }
+
+        const visible = selectedBranch && selectedBranch !== 'ALL'
+            ? rows.filter((row) => row.branch === selectedBranch)
+            : rows;
+        const total = visible.reduce((sum, row) => sum + Number(row.total || 0), 0);
+        if (badge) badge.textContent = `${total} open`;
+
+        panel.classList.remove('hidden');
+        if (!visible.length) {
+            list.innerHTML = '<div class="p-4 text-xs text-slate-400">No open maintenance issues across branches.</div>';
+            return;
+        }
+
+        list.innerHTML = visible.map((group) => `
+            <details class="group" ${selectedBranch !== 'ALL' ? 'open' : ''}>
+                <summary class="cursor-pointer list-none p-4 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="font-semibold text-slate-900 dark:text-white truncate">${escapeHtml(group.branch)}</span>
+                        <span class="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">${group.open} open</span>
+                        <span class="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">${group.inProgress} in progress</span>
+                    </div>
+                    <span class="text-xs font-bold text-slate-500">${group.total} total <i class="fa-solid fa-chevron-down text-[10px] ml-1 group-open:rotate-180 transition"></i></span>
+                </summary>
+                <div class="px-4 pb-4 overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="text-slate-500 uppercase tracking-wide">
+                            <tr>
+                                <th class="py-2 pr-3">Ref</th>
+                                <th class="py-2 pr-3">Category</th>
+                                <th class="py-2 pr-3">Title</th>
+                                <th class="py-2 pr-3">Priority</th>
+                                <th class="py-2 pr-3">Officer</th>
+                                <th class="py-2 pr-3">Target</th>
+                                <th class="py-2">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                            ${(group.issues || []).map((issue) => `
+                                <tr>
+                                    <td class="py-2 pr-3 font-mono text-slate-400">#${issue.id}</td>
+                                    <td class="py-2 pr-3 whitespace-nowrap">${escapeHtml(issue.category || '—')}</td>
+                                    <td class="py-2 pr-3 font-medium text-slate-800 dark:text-slate-200">${escapeHtml(issue.title)}</td>
+                                    <td class="py-2 pr-3">${escapeHtml(issue.priority)}</td>
+                                    <td class="py-2 pr-3">${escapeHtml(issue.officer || '—')}</td>
+                                    <td class="py-2 pr-3">${escapeHtml(issue.targetDate || '—')}</td>
+                                    <td class="py-2">${escapeHtml(issue.status)}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        `).join('');
     }
 
     function renderLicencesTable(data, currentUserSession) {
@@ -219,12 +297,12 @@ window.DashboardRender = (function () {
         if (summary) {
             summary.textContent = editable
                 ? `${data.length} items`
-                : `${data.length} items · edit in Workspace`;
+                : `${data.length} items · use Start Monthly Self Assessment to edit`;
         }
         tbody.innerHTML = '';
 
         if (data.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="${colCount}" class="py-6 text-center text-slate-400 dark:text-slate-500">${editable ? 'No RCSA items found.' : 'No RCSA items for this selection. Open Workspace to add or edit.'}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="${colCount}" class="py-6 text-center text-slate-400 dark:text-slate-500">${editable ? 'No assessment items found.' : 'No assessment items for this selection. Start Monthly Self Assessment to continue.'}</td></tr>`;
             return;
         }
 
@@ -285,5 +363,6 @@ window.DashboardRender = (function () {
         renderMaintenanceTable,
         renderLicencesTable,
         renderRcsaTable,
+        renderPendingIssuesByBranch,
     };
 })();

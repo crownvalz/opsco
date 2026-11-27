@@ -21,6 +21,7 @@ class DashboardController extends Controller
             'initialState' => $payload['state'],
             'initialOptions' => $payload['options'],
             'initialPendingApprovals' => $payload['rcsaPendingApprovals'] ?? [],
+            'initialPendingIssuesByBranch' => $payload['pendingIssuesByBranch'] ?? [],
             'authUser' => $user->toDashboardAuth(),
             'appName' => config('app.name', 'OpsControl'),
         ]);

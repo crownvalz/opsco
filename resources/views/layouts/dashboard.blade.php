@@ -61,6 +61,7 @@
             initialState: @json($initialState ?? ['maintenance' => [], 'licences' => [], 'rcsa' => []]),
             initialOptions: @json($initialOptions ?? []),
             initialPendingApprovals: @json($initialPendingApprovals ?? []),
+            initialPendingIssuesByBranch: @json($initialPendingIssuesByBranch ?? []),
             auth: @json($authUser ?? null),
             flashStatus: @json(session('status')),
         };

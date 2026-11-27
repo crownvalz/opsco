@@ -43,6 +43,14 @@ class UserFactory extends Factory
         ]);
     }
 
+    public function director(): static
+    {
+        return $this->state(fn () => [
+            'role' => User::ROLE_DIRECTOR,
+            'branch_id' => null,
+        ]);
+    }
+
     public function branch(int $branchId): static
     {
         return $this->state(fn () => [

@@ -79,7 +79,7 @@ class RcsaTemplate extends Model
      */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        if ($user->isHq()) {
+        if ($user->canOverseeBranches()) {
             return $query->where(function (Builder $builder) {
                 $builder->where('approval_status', self::APPROVAL_APPROVED)
                     ->orWhere('approval_status', self::APPROVAL_PENDING);

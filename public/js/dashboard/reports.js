@@ -24,8 +24,18 @@ window.DashboardReports = (function () {
         return window.OpsControl || {};
     }
 
+    function isOverseer() {
+        const auth = cfg().auth || {};
+        return currentRole === 'HQ' || !!auth.canOversee || !!auth.isHq || !!auth.isDirector;
+    }
+
+    function isAdmin() {
+        const auth = cfg().auth || {};
+        return !!auth.isAdmin || auth.role === 'hq';
+    }
+
     function isHq() {
-        return currentRole === 'HQ';
+        return isOverseer();
     }
 
     async function request(url, options = {}) {
@@ -124,22 +134,25 @@ window.DashboardReports = (function () {
     function setRole(role) {
         currentRole = role === 'HQ' ? 'HQ' : role;
         document.querySelectorAll('.hq-only').forEach((el) => {
-            el.classList.toggle('hidden', !isHq());
+            el.classList.toggle('hidden', !isOverseer());
         });
         document.querySelectorAll('.branch-only').forEach((el) => {
-            el.classList.toggle('hidden', isHq());
+            el.classList.toggle('hidden', isOverseer());
+        });
+        document.querySelectorAll('.admin-only').forEach((el) => {
+            el.classList.toggle('hidden', !isAdmin());
         });
 
         const tabLabel = document.getElementById('tabReportsLabel');
-        if (tabLabel) tabLabel.textContent = isHq() ? 'HQ Monitor' : 'My Reports';
+        if (tabLabel) tabLabel.textContent = isOverseer() ? 'Monthly Oversight' : 'My Reports';
 
         const flowTitle = document.getElementById('rcsaFlowTitle');
         if (flowTitle) {
-            flowTitle.textContent = isHq() ? 'Head Office controls' : 'My monthly RCSA';
+            flowTitle.textContent = isOverseer() ? 'Branch assessment controls' : 'My monthly self-assessment';
         }
 
         const branchFilterWrap = document.getElementById('branchFilter')?.closest('div');
-        if (branchFilterWrap) branchFilterWrap.classList.toggle('hidden', !isHq());
+        if (branchFilterWrap) branchFilterWrap.classList.toggle('hidden', !isOverseer());
 
         updateRcsaChrome();
         render();
@@ -275,9 +288,9 @@ window.DashboardReports = (function () {
             }
         }
         if (flowHint) {
-            flowHint.textContent = checklistState.message || (isHq()
-                ? 'Monitor → Unlock access → Extend days when needed'
-                : 'Prepare from the 10th → Submit 1st–10th next month in Workspace');
+            flowHint.textContent = checklistState.message || (isOverseer()
+                ? 'Review branch progress · Reopen reports · Extend deadlines when needed'
+                : 'Fill from the 10th · Submit 1st–10th next month');
         }
         if (badge) {
             const meta = statusBadgeMeta(status);
@@ -287,26 +300,27 @@ window.DashboardReports = (function () {
 
         const isActiveMonth = !!checklistState.period?.isActive;
         // Submit only during the 1st–10th window of the next month.
-        const showSubmit = !isHq()
+        const showSubmit = !isOverseer()
             && canSubmit
             && phase === 'submit'
             && hasBranch
             && (status === 'pending' || status === 'unlocked');
-        // Branch: unlock current month only. HQ: unlock current or past (if still open).
+        // Branch: unlock current month only. Oversight: unlock current or past (if still open).
         const showUnlock = periodOpen && hasBranch && status === 'submitted'
-            && (isHq() || isActiveMonth || checklistState.canUnlock);
-        const showExtend = isHq() && hasBranch;
-        // Prepare + submit phases: edit only in workspace.
+            && (isOverseer() || isActiveMonth || checklistState.canUnlock);
+        const showExtend = isOverseer() && hasBranch;
+        // Prepare + submit phases: edit only in assessment workspace.
         const showWorkspace = periodOpen && hasBranch && (status === 'pending' || status === 'unlocked');
+        const started = status === 'unlocked' || (checklistState.items || []).some((item) => item.status && item.status !== 'N/E');
 
         if (submitBtn) submitBtn.classList.toggle('hidden', !showSubmit);
         if (unlockBtn) {
             unlockBtn.classList.toggle('hidden', !showUnlock);
             const label = unlockBtn.querySelector('span');
             if (label) {
-                label.textContent = isHq() && !isActiveMonth
-                    ? 'Unlock Past Report'
-                    : 'Unlock & Edit';
+                label.textContent = isOverseer() && !isActiveMonth
+                    ? 'Reopen past report'
+                    : 'Reopen for edits';
             }
         }
         if (extendBtn) extendBtn.classList.toggle('hidden', !showExtend);
@@ -314,9 +328,56 @@ window.DashboardReports = (function () {
             workspaceBtn.classList.toggle('hidden', !showWorkspace);
             const label = workspaceBtn.querySelector('span');
             if (label) {
-                label.textContent = phase === 'prepare'
-                    ? 'Prepare in Workspace'
-                    : (status === 'unlocked' ? 'Open Workspace' : 'Edit in Workspace');
+                if (isOverseer()) {
+                    label.textContent = 'Open branch assessment';
+                } else if (started || status === 'unlocked') {
+                    label.textContent = 'Continue Assessment';
+                } else {
+                    label.textContent = 'Start Monthly Self Assessment';
+                }
+            }
+        }
+
+        updateAssessmentStartCard({
+            showWorkspace,
+            started,
+            phase,
+            period,
+            hasBranch,
+            status,
+        });
+    }
+
+    function updateAssessmentStartCard({ showWorkspace, started, phase, period, hasBranch, status }) {
+        const card = document.getElementById('assessmentStartCard');
+        const startBtn = document.getElementById('startMonthlyAssessmentBtn');
+        const continueBtn = document.getElementById('continueAssessmentBtn');
+        const title = document.getElementById('assessmentStartTitle');
+        const hint = document.getElementById('assessmentStartHint');
+        if (!card) return;
+
+        const showCard = !isOverseer() && showWorkspace && hasBranch;
+        card.classList.toggle('hidden', !showCard);
+        if (!showCard) return;
+
+        if (title) {
+            title.textContent = started
+                ? `Continue ${period?.label || 'this month'}'s self-assessment`
+                : `Start ${period?.label || 'this month'}'s self-assessment`;
+        }
+        if (hint) {
+            hint.textContent = phase === 'submit'
+                ? 'Finish any remaining items, then submit your report before the deadline.'
+                : 'Answer each control item for your branch. You can save progress and come back later.';
+        }
+        if (startBtn) startBtn.classList.toggle('hidden', !!started);
+        if (continueBtn) continueBtn.classList.toggle('hidden', !started);
+
+        const branchGo = document.getElementById('branchGoRcsaBtn');
+        if (branchGo) {
+            const label = branchGo.querySelector('span');
+            if (label) {
+                label.textContent = started ? 'Continue Assessment' : 'Start Monthly Self Assessment';
             }
         }
     }
@@ -427,9 +488,9 @@ window.DashboardReports = (function () {
             let actions = '';
 
             if (row.status === 'submitted') {
-                actions = `<a href="${submissionViewUrl(row.id)}" class="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 text-[10px] font-bold inline-block">View</a>`;
+                    actions = `<a href="${submissionViewUrl(row.id)}" class="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 text-[10px] font-bold inline-block">View</a>`;
                 if (canAct) {
-                    actions += ` <button type="button" data-unlock-branch="${R().escapeHtml(row.branch)}" class="px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold">Unlock</button>`;
+                    actions += ` <button type="button" data-unlock-branch="${R().escapeHtml(row.branch)}" class="px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold">Reopen</button>`;
                 }
             } else if (row.status === 'unlocked' || row.status === 'pending') {
                 if (row.status === 'unlocked') {
@@ -441,7 +502,7 @@ window.DashboardReports = (function () {
                 }
                 if (canAct) {
                     const url = `/rcsa/workspace/${period.id}?branch=${encodeURIComponent(row.branch)}`;
-                    actions += ` <a href="${url}" class="px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-bold inline-block">Edit</a>`;
+                    actions += ` <a href="${url}" class="px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-bold inline-block">Open</a>`;
                 }
             } else {
                 actions = canAct
@@ -449,7 +510,7 @@ window.DashboardReports = (function () {
                     : '<span class="text-[10px] text-slate-400 font-semibold uppercase">Closed</span>';
             }
 
-            actions += ` <button type="button" data-extend-branch="${R().escapeHtml(row.branch)}" class="px-2 py-1 rounded bg-sky-700 hover:bg-sky-800 text-white text-[10px] font-bold">+Days</button>`;
+            actions += ` <button type="button" data-extend-branch="${R().escapeHtml(row.branch)}" class="px-2 py-1 rounded bg-sky-700 hover:bg-sky-800 text-white text-[10px] font-bold">Extend</button>`;
 
             return `
                 <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
@@ -481,13 +542,14 @@ window.DashboardReports = (function () {
             // Branch can unlock current month; past submitted needs HQ.
             if (row.open && row.status === 'submitted') {
                 if (row.canUnlock || row.isActive) {
-                    actions += ` <button type="button" data-unlock-branch="${R().escapeHtml(currentRole)}" data-unlock-period="${row.periodId}" class="px-2 py-1 rounded bg-amber-600 text-white text-[10px] font-bold">Unlock & Edit</button>`;
+                    actions += ` <button type="button" data-unlock-branch="${R().escapeHtml(currentRole)}" data-unlock-period="${row.periodId}" class="px-2 py-1 rounded bg-amber-600 text-white text-[10px] font-bold">Reopen for edits</button>`;
                 } else {
-                    actions += ' <span class="text-[10px] text-slate-400 font-semibold">Needs HQ unlock</span>';
+                    actions += ' <span class="text-[10px] text-slate-400 font-semibold">Ask Head Office to reopen</span>';
                 }
             }
             if (row.open && (row.status === 'pending' || row.status === 'unlocked') && row.workspaceUrl) {
-                actions += ` <a href="${row.workspaceUrl}" class="px-2 py-1 rounded bg-emerald-700 text-white text-[10px] font-bold inline-block">Edit</a>`;
+                const label = row.status === 'unlocked' ? 'Continue' : 'Start';
+                actions += ` <a href="${row.workspaceUrl}" class="px-2 py-1 rounded bg-emerald-700 text-white text-[10px] font-bold inline-block">${label}</a>`;
             }
             if (row.open && (row.status === 'pending' || row.status === 'unlocked')) {
                 actions += ` <button type="button" data-open-month="${row.periodId}" class="px-2 py-1 rounded bg-indigo-700 text-white text-[10px] font-bold">Preview</button>`;
@@ -893,8 +955,18 @@ window.DashboardReports = (function () {
             try {
                 openWorkspace();
             } catch (error) {
-                showToast(error.message || 'Unable to open workspace.');
+                showToast(error.message || 'Unable to open assessment.');
             }
+        });
+
+        ['startMonthlyAssessmentBtn', 'continueAssessmentBtn'].forEach((id) => {
+            document.getElementById(id)?.addEventListener('click', () => {
+                try {
+                    openWorkspace();
+                } catch (error) {
+                    showToast(error.message || 'Unable to open assessment.');
+                }
+            });
         });
 
         document.getElementById('branchGoRcsaBtn')?.addEventListener('click', () => {
@@ -1051,5 +1123,7 @@ window.DashboardReports = (function () {
         getSelectedRcsaBranch: () => selectedRcsaBranch,
         getBranchStatus: () => checklistState.branchStatus,
         isHq,
+        isOverseer,
+        isAdmin,
     };
 })();

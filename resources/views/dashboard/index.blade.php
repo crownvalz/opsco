@@ -20,7 +20,7 @@
                 <div class="hidden sm:flex flex-col items-end leading-tight mr-1">
                     <span id="authUserName" class="text-xs font-bold text-slate-800 dark:text-slate-100">{{ $authUser['name'] ?? 'User' }}</span>
                     <span id="authUserMeta" class="text-[10px] text-slate-500 dark:text-slate-400">
-                        {{ ($authUser['isHq'] ?? false) ? 'Head Office' : ($authUser['branch'] ?? 'Branch') }}
+                        {{ $authUser['roleLabel'] ?? (($authUser['canOversee'] ?? false) ? 'Head Office' : ($authUser['branch'] ?? 'Branch')) }}
                     </span>
                 </div>
 
@@ -30,20 +30,20 @@
 
                 <button type="button" data-action="open-add" id="headerAddBtn" class="bg-brand-navy hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm transition flex items-center space-x-2 shadow-sm">
                     <i class="fa-solid fa-plus text-amber-400"></i>
-                    <span id="headerAddBtnLabel">Add</span>
+                    <span id="headerAddBtnLabel">New record</span>
                 </button>
                 <div class="h-5 w-px bg-slate-200 dark:bg-slate-800 hidden sm:block"></div>
-                <button type="button" data-action="export-csv" class="bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 transition flex items-center space-x-1.5" title="Export CSV">
+                <button type="button" data-action="export-csv" class="bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 transition flex items-center space-x-1.5" title="Download CSV">
                     <i class="fa-solid fa-file-csv text-emerald-600 dark:text-emerald-400"></i>
-                    <span class="hidden md:inline">Export</span>
+                    <span class="hidden md:inline">Download</span>
                 </button>
-                <button type="button" id="headerRcsaImportBtn" class="hidden bg-violet-700 hover:bg-violet-800 text-white px-3 py-2 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5 shadow-sm" title="Upload RCSA CSV or Excel (HQ)">
+                <button type="button" id="headerRcsaImportBtn" class="hidden admin-only bg-violet-700 hover:bg-violet-800 text-white px-3 py-2 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5 shadow-sm" title="Upload RCSA file (Admin)">
                     <i class="fa-solid fa-file-import"></i>
-                    <span class="hidden md:inline">Upload CSV / Excel</span>
+                    <span class="hidden md:inline">Upload file</span>
                 </button>
-                <button type="button" data-action="reset-data" class="hq-only bg-slate-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-800 transition flex items-center space-x-1.5" title="Reset Default Excel Data">
+                <button type="button" data-action="reset-data" class="admin-only bg-slate-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-800 transition flex items-center space-x-1.5" title="Restore starter data (Admin only)">
                     <i class="fa-solid fa-arrow-rotate-left text-xs"></i>
-                    <span class="hidden lg:inline">Reset</span>
+                    <span class="hidden lg:inline">Restore data</span>
                 </button>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
@@ -59,12 +59,32 @@
     <div id="sessionPrivilegeBanner" class="bg-blue-50/80 dark:bg-blue-950/40 border-b border-blue-100 dark:border-blue-900/40 px-4 sm:px-8 py-2 text-xs flex items-center justify-between transition-colors duration-200"></div>
 
     <main class="flex-grow max-w-12xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        <section id="assessmentStartCard" class="hidden rounded-2xl border border-emerald-200 dark:border-emerald-900/50 bg-gradient-to-br from-emerald-50 via-white to-sky-50 dark:from-emerald-950/40 dark:via-slate-900 dark:to-slate-900 p-5 sm:p-6 shadow-sm">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div class="space-y-1.5 max-w-2xl">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Branch self-assessment</p>
+                    <h2 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white" id="assessmentStartTitle">Monthly RCSA self-assessment</h2>
+                    <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300" id="assessmentStartHint">Complete your branch checklist for the current reporting month, then submit when the window opens.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="startMonthlyAssessmentBtn" class="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2.5 rounded-xl text-sm font-semibold shadow-sm flex items-center gap-2">
+                        <i class="fa-solid fa-play"></i>
+                        <span>Start Monthly Self Assessment</span>
+                    </button>
+                    <button type="button" id="continueAssessmentBtn" class="hidden bg-indigo-700 hover:bg-indigo-800 text-white px-4 py-2.5 rounded-xl text-sm font-semibold shadow-sm flex items-center gap-2">
+                        <i class="fa-solid fa-arrow-right"></i>
+                        <span>Continue Assessment</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
         <section id="kpiContainer" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></section>
 
         <div class="bg-slate-200/80 dark:bg-slate-900 p-1.5 rounded-xl flex flex-wrap gap-1.5 border border-slate-300/80 dark:border-slate-800">
             <button type="button" data-tab="maintenance" id="tab-maintenance" class="tab-btn flex-1 min-w-[150px] py-2.5 px-4 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-2">
                 <i class="fa-solid fa-screwdriver-wrench text-amber-600 dark:text-amber-400"></i>
-                <span>Maintenance</span>
+                <span>Open Issues</span>
                 <span id="badgePendingCount" class="ml-1 bg-amber-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">0</span>
             </button>
 
@@ -76,13 +96,13 @@
 
             <button type="button" data-tab="rcsa" id="tab-rcsa" class="tab-btn flex-1 min-w-[150px] py-2.5 px-4 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-2">
                 <i class="fa-solid fa-clipboard-check text-emerald-600 dark:text-emerald-400"></i>
-                <span>RCSA</span>
-                <span class="ml-1 bg-slate-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">306</span>
+                <span>Self Assessment</span>
+                <span id="badgeRcsaCount" class="ml-1 bg-slate-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">0</span>
             </button>
 
             <button type="button" data-tab="reports" id="tab-reports" class="tab-btn flex-1 min-w-[150px] py-2.5 px-4 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-2">
                 <i class="fa-solid fa-calendar-check text-indigo-600 dark:text-indigo-400"></i>
-                <span id="tabReportsLabel">HQ Monitor</span>
+                <span id="tabReportsLabel">Monthly Oversight</span>
                 <span id="badgeReportsPending" class="ml-1 bg-rose-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">0</span>
             </button>
         </div>
@@ -113,6 +133,22 @@
         </section>
 
         <section id="module-maintenance" class="space-y-4 tab-content hidden">
+            <div id="pendingIssuesByBranchPanel" class="hq-only hidden bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/40 rounded-xl shadow-sm overflow-hidden">
+                <div class="p-4 border-b border-amber-100 dark:border-amber-900/40 bg-amber-50/60 dark:bg-amber-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-900 dark:text-white">Pending issues by branch</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Open and in-progress maintenance items the Director of Operations can review by branch.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <select id="pendingIssuesBranchFilter" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                            <option value="ALL">All branches</option>
+                        </select>
+                        <span id="pendingIssuesTotalBadge" class="text-[10px] font-bold uppercase tracking-wide px-2 py-1 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">0 open</span>
+                    </div>
+                </div>
+                <div id="pendingIssuesByBranchList" class="divide-y divide-slate-100 dark:divide-slate-800"></div>
+            </div>
+
             <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden flex flex-col">
                 <div class="p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div class="flex items-center space-x-3">
@@ -120,15 +156,16 @@
                             <i class="fa-solid fa-screwdriver-wrench text-sm"></i>
                         </div>
                         <div>
-                            <h2 class="text-sm font-bold text-slate-900 dark:text-white">Maintenance</h2>
+                            <h2 class="text-sm font-bold text-slate-900 dark:text-white">Maintenance issues</h2>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Track open work items by branch</p>
                         </div>
                     </div>
                     <div class="flex items-center space-x-3">
-                        <label class="text-xs text-slate-600 dark:text-slate-400 font-medium">Show Resolved:</label>
+                        <label class="text-xs text-slate-600 dark:text-slate-400 font-medium">Show resolved</label>
                         <input type="checkbox" id="toggleResolvedCheck" class="w-4 h-4 text-brand-navy rounded border-slate-300 dark:border-slate-700 dark:bg-slate-800 focus:ring-brand-navy">
                         <button type="button" data-action="open-add" data-module="maintenance" class="bg-brand-navy hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
                             <i class="fa-solid fa-plus text-amber-300"></i>
-                            <span>Add</span>
+                            <span>New issue</span>
                         </button>
                     </div>
                 </div>
@@ -139,6 +176,7 @@
                             <tr>
                                 <th class="py-3 px-3 w-12 text-center">Ref</th>
                                 <th class="py-3 px-3 whitespace-nowrap">Branch</th>
+                                <th class="py-3 px-3 whitespace-nowrap">Category</th>
                                 <th class="py-3 px-3 min-w-[220px]">Title</th>
                                 <th class="py-3 px-3 text-center whitespace-nowrap">Priority</th>
                                 <th class="py-3 px-3 whitespace-nowrap">Officer</th>
@@ -166,7 +204,7 @@
                     </div>
                     <button type="button" data-action="open-add" data-module="licences" class="bg-brand-navy hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 self-start sm:self-auto">
                         <i class="fa-solid fa-plus text-amber-300"></i>
-                        <span>Add</span>
+                        <span>New licence</span>
                     </button>
                 </div>
 
@@ -204,8 +242,8 @@
             <div id="rcsaPendingApprovalsPanel" class="hq-only hidden bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/50 rounded-xl shadow-sm p-4 space-y-3">
                 <div class="flex items-center justify-between gap-3">
                     <div>
-                        <h2 class="text-sm font-bold text-slate-900 dark:text-white">Pending RCSA item approvals</h2>
-                        <p class="text-xs text-slate-500 dark:text-slate-400">Branch-proposed control items waiting for Head Office review.</p>
+                        <h2 class="text-sm font-bold text-slate-900 dark:text-white">Items awaiting approval</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">New control items proposed by branches — approve before they appear for all branches.</p>
                     </div>
                     <span id="rcsaPendingCount" class="text-[10px] font-bold uppercase tracking-wide px-2 py-1 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">0 pending</span>
                 </div>
@@ -215,8 +253,8 @@
             <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4 space-y-3">
                 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div>
-                        <h2 class="text-sm font-bold text-slate-900 dark:text-white" id="rcsaFlowTitle">Monthly RCSA report</h2>
-                        <p class="text-xs text-slate-500 dark:text-slate-400" id="rcsaFlowHint">Prepare from the 10th → Submit 1st–10th of next month</p>
+                        <h2 class="text-sm font-bold text-slate-900 dark:text-white" id="rcsaFlowTitle">Monthly self-assessment</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400" id="rcsaFlowHint">Fill from the 10th · Submit 1st–10th of next month</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <select id="rcsaMonthSelect" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs font-semibold"></select>
@@ -226,16 +264,16 @@
                 </div>
                 <div class="flex flex-wrap items-center gap-2" id="rcsaFlowActions">
                     <button type="button" id="rcsaWorkspaceBtn" class="hidden bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-                        <i class="fa-solid fa-arrow-up-right-from-square"></i><span>Open Workspace</span>
+                        <i class="fa-solid fa-play"></i><span>Start Monthly Self Assessment</span>
                     </button>
                     <button type="button" id="rcsaSubmitBtn" class="branch-action hidden bg-indigo-700 hover:bg-indigo-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-                        <i class="fa-solid fa-paper-plane"></i><span>Submit</span>
+                        <i class="fa-solid fa-paper-plane"></i><span>Submit report</span>
                     </button>
                     <button type="button" id="rcsaUnlockBtn" class="hidden bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-                        <i class="fa-solid fa-unlock"></i><span>Unlock & Edit</span>
+                        <i class="fa-solid fa-unlock"></i><span>Reopen for edits</span>
                     </button>
                     <button type="button" id="rcsaExtendBtn" class="hq-only hidden bg-sky-700 hover:bg-sky-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-                        <i class="fa-solid fa-calendar-plus"></i><span>Extend Days</span>
+                        <i class="fa-solid fa-calendar-plus"></i><span>Extend deadline</span>
                     </button>
                 </div>
             </div>
@@ -243,8 +281,8 @@
             <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden flex flex-col">
                 <div class="p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900 flex items-center justify-between gap-3">
                     <div>
-                        <h2 class="text-sm font-bold text-slate-900 dark:text-white">RCSA preview</h2>
-                        <p class="text-xs text-slate-500 dark:text-slate-400" id="rcsaCountSummary">0 items · edit in Workspace</p>
+                        <h2 class="text-sm font-bold text-slate-900 dark:text-white">Assessment checklist</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400" id="rcsaCountSummary">0 items · use Start Monthly Self Assessment to edit</p>
                     </div>
                 </div>
 
@@ -272,22 +310,22 @@
         <section id="module-reports" class="space-y-4 tab-content hidden">
             <div id="reportsKpi" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div>
 
-            {{-- Head Office monitoring --}}
+            {{-- Head Office / Director monitoring --}}
             <div id="hqReportsPanel" class="hq-only bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden">
                 <div class="p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div>
-                        <h2 class="text-sm font-bold text-slate-900 dark:text-white">Head Office monitor</h2>
-                        <p class="text-xs text-slate-500 dark:text-slate-400" id="reportsPeriodMeta">Track submissions, unlock access, extend deadlines</p>
+                        <h2 class="text-sm font-bold text-slate-900 dark:text-white">Monthly oversight</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400" id="reportsPeriodMeta">See who submitted, reopen reports, and extend deadlines</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <select id="reportPeriodSelect" class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 focus:outline-none"></select>
                         <button type="button" id="extendAllBtn" class="bg-sky-700 hover:bg-sky-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
                             <i class="fa-solid fa-calendar-plus"></i>
-                            <span>Extend All</span>
+                            <span>Extend all deadlines</span>
                         </button>
                         <button type="button" id="createPeriodBtn" class="bg-indigo-700 hover:bg-indigo-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
                             <i class="fa-solid fa-folder-plus"></i>
-                            <span>Ensure Month</span>
+                            <span>Open reporting month</span>
                         </button>
                     </div>
                 </div>
@@ -310,7 +348,7 @@
                     </div>
                     <div class="p-4 space-y-3 bg-slate-50/40 dark:bg-slate-950/30">
                         <div>
-                            <h3 class="text-xs font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wide">Missing</h3>
+                            <h3 class="text-xs font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wide">Not submitted</h3>
                             <ul id="reportsMissingList" class="mt-2 space-y-1.5 text-xs text-slate-700 dark:text-slate-300"></ul>
                         </div>
                         <div>
@@ -329,8 +367,8 @@
                         <p class="text-xs text-slate-500 dark:text-slate-400" id="branchReportsMeta">Your branch submission history</p>
                     </div>
                     <button type="button" id="branchGoRcsaBtn" class="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-                        <i class="fa-solid fa-arrow-up-right-from-square"></i>
-                        <span>Open Workspace</span>
+                        <i class="fa-solid fa-play"></i>
+                        <span>Start Monthly Self Assessment</span>
                     </button>
                 </div>
                 <div class="overflow-x-auto custom-scrollbar">

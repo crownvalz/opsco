@@ -50,6 +50,8 @@ class DashboardRecordService
     {
         return DB::transaction(function () use ($module, $id, $status) {
             $model = $this->model($module)::query()->findOrFail($id);
+            $this->assertBranchOwnsRecord($model);
+
             $model->status = $status;
             $model->save();
 
@@ -59,14 +61,14 @@ class DashboardRecordService
 
     public function delete(string $module, int $id): void
     {
-        if ($module === 'rcsa') {
-            $user = $this->currentUser();
-            if ($user && $user->isBranch()) {
-                throw new InvalidArgumentException('Branch users cannot delete RCSA items.');
-            }
+        $user = $this->currentUser();
+        if ($module === 'rcsa' && $user && ! $user->isHeadOfficeAdmin()) {
+            throw new InvalidArgumentException('Only Head Office Admin can delete RCSA items.');
         }
 
-        $this->model($module)::query()->whereKey($id)->delete();
+        $model = $this->model($module)::query()->findOrFail($id);
+        $this->assertBranchOwnsRecord($model);
+        $model->delete();
     }
 
     private function createMaintenance(array $payload): MaintenanceIssue
@@ -85,6 +87,7 @@ class DashboardRecordService
     private function updateMaintenance(int $id, array $payload): void
     {
         $row = MaintenanceIssue::query()->findOrFail($id);
+        $this->assertBranchOwnsRecord($row);
         $row->fill([
             'branch_id' => $this->lookup->branchId($payload['branch']),
             'category_id' => $this->lookup->categoryId($payload['category'] ?? '', 'maintenance'),
@@ -111,6 +114,7 @@ class DashboardRecordService
     private function updateLicence(int $id, array $payload): void
     {
         $row = Licence::query()->findOrFail($id);
+        $this->assertBranchOwnsRecord($row);
         $row->fill([
             'branch_id' => $this->lookup->branchId($payload['branch']),
             'category_id' => $this->lookup->categoryId($payload['category'] ?? '', 'licences'),
@@ -159,9 +163,10 @@ class DashboardRecordService
     private function updateRcsa(int $id, array $payload): void
     {
         $row = RcsaAssessment::query()->with('template')->findOrFail($id);
+        $this->assertBranchOwnsRecord($row);
         $user = $this->currentUser();
 
-        if ($user?->isBranch()) {
+        if ($user?->isBranch() || $user?->isDirector()) {
             $row->fill([
                 'status' => $payload['status'] ?? $row->status,
                 'remarks' => $payload['remarks'] ?? $row->remarks,
@@ -185,6 +190,22 @@ class DashboardRecordService
             'action_plan' => $payload['actionPlan'] ?? '',
             'target_date' => $payload['targetDate'] ?: null,
         ])->save();
+    }
+
+    private function assertBranchOwnsRecord(object $model): void
+    {
+        $user = $this->currentUser();
+        if (! $user?->isBranch()) {
+            return;
+        }
+
+        if (! $user->branch_id) {
+            throw new InvalidArgumentException('Your account is not linked to a branch.');
+        }
+
+        if (! isset($model->branch_id) || (int) $model->branch_id !== (int) $user->branch_id) {
+            throw new InvalidArgumentException('You can only manage records for your own branch.');
+        }
     }
 
     private function findMapped(string $module, int $id): array

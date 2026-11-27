@@ -35,7 +35,7 @@ class LoginController extends Controller
         $request->session()->regenerate();
 
         $user = $request->user();
-        $tab = $user?->isHq() ? 'reports' : 'rcsa';
+        $tab = $user?->canOverseeBranches() ? 'reports' : 'rcsa';
 
         return redirect()->intended('/?tab='.$tab)
             ->with('status', 'Welcome back, '.$user->name.'.');

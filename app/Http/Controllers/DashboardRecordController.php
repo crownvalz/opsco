@@ -79,7 +79,11 @@ class DashboardRecordController extends Controller
             'status' => ['required', 'string', 'max:40'],
         ]);
 
-        $record = $this->records->updateStatus($module, $id, $validated['status']);
+        try {
+            $record = $this->records->updateStatus($module, $id, $validated['status']);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 403);
+        }
 
         return response()->json([
             'message' => 'Status updated successfully.',

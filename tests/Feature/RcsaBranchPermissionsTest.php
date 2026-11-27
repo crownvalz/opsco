@@ -59,7 +59,7 @@ class RcsaBranchPermissionsTest extends TestCase
         $this->actingAs($branchUser)
             ->deleteJson("/dashboard/records/rcsa/{$assessment->id}")
             ->assertForbidden()
-            ->assertJsonPath('message', 'Branch users cannot delete RCSA items.');
+            ->assertJsonPath('message', 'Only Head Office Admin can delete RCSA items.');
 
         $this->assertDatabaseHas('rcsa_assessments', ['id' => $assessment->id]);
     }

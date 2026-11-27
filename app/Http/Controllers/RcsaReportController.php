@@ -73,8 +73,8 @@ class RcsaReportController extends Controller
             return response()->json(['message' => 'Select a branch to submit.'], 422);
         }
 
-        if ($request->user()?->isHq()) {
-            return response()->json(['message' => 'Head Office monitors reports. Branch users submit.'], 403);
+        if ($request->user()?->canOverseeBranches()) {
+            return response()->json(['message' => 'Head Office and Directors monitor reports. Branch users submit.'], 403);
         }
 
         $submission = $this->reports->submitBranch(

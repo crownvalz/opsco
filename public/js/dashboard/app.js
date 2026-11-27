@@ -18,6 +18,18 @@
         statuses: [], priorities: [], sessions: ['HQ'],
     };
     let rcsaPendingApprovals = window.OpsControl?.initialPendingApprovals || [];
+    let pendingIssuesByBranch = window.OpsControl?.initialPendingIssuesByBranch || [];
+    let pendingIssuesBranchFilter = 'ALL';
+
+    function canOversee() {
+        const auth = window.OpsControl?.auth || {};
+        return currentUserSession === 'HQ' || !!auth.canOversee || !!auth.isHq || !!auth.isDirector;
+    }
+
+    function isAdmin() {
+        const auth = window.OpsControl?.auth || {};
+        return !!auth.isAdmin || auth.role === 'hq';
+    }
 
     function showToast(msg) {
         const toast = document.getElementById('toast');
@@ -43,7 +55,9 @@
     function updateHeaderAddLabel(tabName) {
         const label = document.getElementById('headerAddBtnLabel');
         if (!label) return;
-        label.textContent = 'Add';
+        if (tabName === 'maintenance') label.textContent = 'New issue';
+        else if (tabName === 'licences') label.textContent = 'New licence';
+        else label.textContent = 'New record';
     }
 
     function switchTab(tabName) {
@@ -72,8 +86,13 @@
 
         const headerImport = document.getElementById('headerRcsaImportBtn');
         if (headerImport) {
-            const isHqUser = currentUserSession === 'HQ' || !!window.OpsControl?.auth?.isHq;
-            headerImport.classList.toggle('hidden', !(tabName === 'rcsa' && isHqUser));
+            headerImport.classList.toggle('hidden', !(tabName === 'rcsa' && isAdmin()));
+        }
+
+        const startCard = document.getElementById('assessmentStartCard');
+        if (startCard && tabName !== 'rcsa' && tabName !== 'reports') {
+            // Keep card visible on assessment/reports landing for branch users; hide elsewhere.
+            if (canOversee()) startCard.classList.add('hidden');
         }
 
         const kpiContainer = document.getElementById('kpiContainer');
@@ -112,12 +131,16 @@
 
         const banner = document.getElementById('sessionPrivilegeBanner');
         if (banner) {
-            if (currentUserSession === 'HQ') {
+            const auth = window.OpsControl?.auth || {};
+            if (canOversee()) {
+                const roleText = auth.isDirector
+                    ? 'Director of Operations · Review pending issues by branch and monthly submissions'
+                    : 'Head Office Admin · Monitor submissions, reopen reports, extend deadlines';
                 banner.className = 'bg-blue-50/80 dark:bg-blue-950/40 border-b border-blue-100 dark:border-blue-900/40 px-4 sm:px-8 py-2 text-xs flex items-center justify-between transition-colors duration-200';
                 banner.innerHTML = `
                     <div class="flex items-center space-x-2 text-brand-navy dark:text-blue-400 font-semibold">
                         <i class="fa-solid fa-building-columns"></i>
-                        <span>Head Office · Monitor submissions, unlock access, extend deadlines</span>
+                        <span>${Render.escapeHtml(roleText)}</span>
                     </div>
                     <span class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">Signed in securely</span>
                 `;
@@ -126,7 +149,7 @@
                 banner.innerHTML = `
                     <div class="flex items-center space-x-2 text-amber-800 dark:text-amber-400 font-semibold">
                         <i class="fa-solid fa-store"></i>
-                        <span>${Render.escapeHtml(currentUserSession)} · Branch workspace</span>
+                        <span>${Render.escapeHtml(currentUserSession)} · Branch self-assessment</span>
                     </div>
                     <span class="text-[11px] text-amber-700/80 dark:text-amber-300/80 hidden sm:inline">Only your branch data</span>
                 `;
@@ -153,8 +176,7 @@
         const count = document.getElementById('rcsaPendingCount');
         if (!panel || !list || !count) return;
 
-        const isHq = currentUserSession === 'HQ' || !!window.OpsControl?.auth?.isHq;
-        if (!isHq) {
+        if (!canOversee()) {
             panel.classList.add('hidden');
             return;
         }
@@ -185,9 +207,48 @@
         `).join('');
     }
 
+    function rebuildPendingIssuesFromState() {
+        if (!canOversee()) {
+            pendingIssuesByBranch = [];
+            return;
+        }
+
+        const grouped = {};
+        appState.maintenance
+            .filter((row) => row.status === 'Open' || row.status === 'In Progress')
+            .forEach((row) => {
+                const key = row.branch || 'Unknown';
+                if (!grouped[key]) {
+                    grouped[key] = {
+                        branch: key,
+                        open: 0,
+                        inProgress: 0,
+                        total: 0,
+                        issues: [],
+                    };
+                }
+                if (row.status === 'Open') grouped[key].open += 1;
+                if (row.status === 'In Progress') grouped[key].inProgress += 1;
+                grouped[key].total += 1;
+                grouped[key].issues.push({
+                    id: row.id,
+                    title: row.title,
+                    category: row.category,
+                    priority: row.priority,
+                    officer: row.officer,
+                    targetDate: row.targetDate,
+                    status: row.status,
+                });
+            });
+
+        pendingIssuesByBranch = Object.values(grouped).sort((a, b) => b.total - a.total);
+    }
+
     function renderApp() {
         Render.updateBadges(appState);
         renderPendingApprovals();
+        rebuildPendingIssuesFromState();
+        Render.renderPendingIssuesByBranch(pendingIssuesByBranch, pendingIssuesBranchFilter);
 
         const search = (document.getElementById('searchInput')?.value || '').toLowerCase();
         let branch = currentUserSession !== 'HQ'
@@ -289,7 +350,7 @@
 
         const { module, payload, itemId } = collected;
         if (module === 'rcsa') {
-            showToast('Open Workspace to add or edit RCSA items.');
+            showToast('Use Start Monthly Self Assessment to add or edit checklist items.');
             try {
                 Reports.openWorkspace();
             } catch (error) {
@@ -317,7 +378,7 @@
                     showToast(result.message || 'Saved.');
                 }
                 await refreshOptions();
-                if (module === 'rcsa' && window.OpsControl?.auth?.isHq) {
+                if (module === 'rcsa' && canOversee()) {
                     const approvals = await Api.loadPendingRcsaApprovals();
                     rcsaPendingApprovals = approvals.pending || [];
                 }
@@ -392,7 +453,7 @@
             btn.addEventListener('click', () => {
                 const module = btn.dataset.module || currentTab;
                 if (module === 'rcsa') {
-                    showToast('Open Workspace to add or edit RCSA items.');
+                    showToast('Use Start Monthly Self Assessment to continue.');
                     try {
                         Reports.openWorkspace();
                     } catch (error) {
@@ -420,13 +481,17 @@
         Reports.bind(() => currentUserSession, showToast, () => {
             if (currentTab === 'rcsa' || currentTab === 'reports') renderApp();
         }, switchTab);
+        document.getElementById('pendingIssuesBranchFilter')?.addEventListener('change', (event) => {
+            pendingIssuesBranchFilter = event.target.value || 'ALL';
+            Render.renderPendingIssuesByBranch(pendingIssuesByBranch, pendingIssuesBranchFilter);
+        });
         document.getElementById('unifiedForm')?.addEventListener('submit', handleFormSubmit);
 
         document.addEventListener('change', (event) => {
             const target = event.target;
             if (target?.matches('[data-inline-status]')) {
                 if (target.dataset.inlineStatus === 'rcsa') {
-                    showToast('Open Workspace to edit RCSA items.');
+                    showToast('Use Start Monthly Self Assessment to edit checklist items.');
                     renderApp();
                     return;
                 }
@@ -441,7 +506,7 @@
             const editBtn = event.target.closest('[data-edit]');
             if (editBtn) {
                 if (editBtn.dataset.edit === 'rcsa') {
-                    showToast('Open Workspace to edit RCSA items.');
+                    showToast('Use Start Monthly Self Assessment to edit checklist items.');
                     try {
                         Reports.openWorkspace();
                     } catch (error) {
@@ -455,7 +520,7 @@
             const deleteBtn = event.target.closest('[data-delete]');
             if (deleteBtn) {
                 if (deleteBtn.dataset.delete === 'rcsa') {
-                    showToast('Open Workspace to edit RCSA items.');
+                    showToast('Use Start Monthly Self Assessment to edit checklist items.');
                     try {
                         Reports.openWorkspace();
                     } catch (error) {
@@ -537,7 +602,7 @@
 
             const params = new URLSearchParams(window.location.search);
             const startTab = params.get('tab');
-            const defaultTab = auth.isHq ? 'reports' : 'rcsa';
+            const defaultTab = (auth.canOversee || auth.isHq || auth.isDirector) ? 'reports' : 'rcsa';
             switchTab(['maintenance', 'licences', 'rcsa', 'reports'].includes(startTab) ? startTab : defaultTab);
 
             if (window.OpsControl?.flashStatus) {
