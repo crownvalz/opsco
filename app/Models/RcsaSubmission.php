@@ -9,12 +9,19 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class RcsaSubmission extends Model
 {
     protected $fillable = [
-        'rcsa_period_id', 'branch_id', 'status', 'submitted_at', 'submitted_by',
+        'period_key', 'year', 'month', 'label', 'starts_on', 'ends_on', 'is_open',
+        'branch_id', 'status', 'submitted_at', 'submitted_by',
         'total_count', 'yes_count', 'no_count', 'na_count', 'ne_count', 'notes',
         'deadline_extended_to',
     ];
 
     protected $casts = [
+        'period_key' => 'integer',
+        'year' => 'integer',
+        'month' => 'integer',
+        'starts_on' => 'date:Y-m-d',
+        'ends_on' => 'date:Y-m-d',
+        'is_open' => 'boolean',
         'submitted_at' => 'datetime',
         'deadline_extended_to' => 'date:Y-m-d',
         'total_count' => 'integer',
@@ -23,11 +30,6 @@ class RcsaSubmission extends Model
         'na_count' => 'integer',
         'ne_count' => 'integer',
     ];
-
-    public function period(): BelongsTo
-    {
-        return $this->belongsTo(RcsaPeriod::class, 'rcsa_period_id');
-    }
 
     public function branch(): BelongsTo
     {
@@ -42,5 +44,10 @@ class RcsaSubmission extends Model
     public function isSubmitted(): bool
     {
         return $this->status === 'submitted';
+    }
+
+    public function reportingPeriod(): RcsaPeriod
+    {
+        return RcsaPeriod::fromSubmission($this);
     }
 }

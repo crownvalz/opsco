@@ -14,6 +14,16 @@ use InvalidArgumentException;
 
 class RcsaMonthlyReportService
 {
+    /**
+     * RCSA monthly calendar (example: November report):
+     * - Prepare / edit opens: 10 Nov
+     * - Submit window: 1 Dec – 10 Dec
+     * - Closes after 10 Dec (unless HQ extends)
+     */
+    public const PREPARE_DAY = 10;
+
+    public const SUBMIT_OPEN_DAY = 1;
+
     public const DEADLINE_DAY = 10;
 
     public function ensureCurrentPeriod(): RcsaPeriod
@@ -31,66 +41,73 @@ class RcsaMonthlyReportService
     public function ensurePeriod(int $year, int $month): RcsaPeriod
     {
         $start = Carbon::create($year, $month, 1)->startOfDay();
-        $deadline = $this->deadlineFor($year, $month);
-
-        $period = RcsaPeriod::firstOrCreate(
-            ['year' => $year, 'month' => $month],
-            [
-                'label' => $start->format('F Y'),
-                'starts_on' => $start->toDateString(),
-                'ends_on' => $start->copy()->endOfMonth()->toDateString(),
-                'is_open' => true,
-            ]
-        );
-
-        $expectedLabel = $start->format('F Y');
-        $expectedStart = $start->toDateString();
-        $expectedEnd = $start->copy()->endOfMonth()->toDateString();
+        $periodKey = RcsaPeriod::key($year, $month);
+        $label = $start->format('F Y');
+        $startsOn = $start->toDateString();
+        $endsOn = $start->copy()->endOfMonth()->toDateString();
+        $period = RcsaPeriod::fromYearMonth($year, $month);
         $shouldBeOpen = $this->isPeriodOpen($period);
-        $dirty = false;
 
-        if ($period->label !== $expectedLabel) {
-            $period->label = $expectedLabel;
-            $dirty = true;
-        }
-        if ($period->starts_on?->format('Y-m-d') !== $expectedStart) {
-            $period->starts_on = $expectedStart;
-            $dirty = true;
-        }
-        if ($period->ends_on?->format('Y-m-d') !== $expectedEnd) {
-            $period->ends_on = $expectedEnd;
-            $dirty = true;
-        }
-        if ((bool) $period->is_open !== $shouldBeOpen) {
-            $period->is_open = $shouldBeOpen;
-            $dirty = true;
-        }
-        if ($dirty) {
-            $period->save();
-        }
+        $this->syncBranchPlaceholders($period, [
+            'period_key' => $periodKey,
+            'year' => $year,
+            'month' => $month,
+            'label' => $label,
+            'starts_on' => $startsOn,
+            'ends_on' => $endsOn,
+            'is_open' => $shouldBeOpen,
+        ]);
 
-        $this->syncBranchPlaceholders($period);
+        RcsaSubmission::query()
+            ->where('period_key', $periodKey)
+            ->update([
+                'label' => $label,
+                'starts_on' => $startsOn,
+                'ends_on' => $endsOn,
+                'is_open' => $shouldBeOpen,
+            ]);
 
-        return $period->fresh();
+        return $this->findPeriodOrFail($periodKey);
     }
 
-    public function periods(): Collection
+    public function periods(?Carbon $now = null): Collection
     {
-        $this->ensureActivePeriod();
-        $this->ensureNearbyPeriods();
+        $now = ($now ?: Carbon::now())->startOfDay();
+        $this->ensureActivePeriod($now);
+        $this->ensureNearbyPeriods($now);
 
-        return RcsaPeriod::query()
+        return RcsaSubmission::query()
+            ->select('period_key', 'year', 'month', 'label', 'starts_on', 'ends_on', 'is_open')
+            ->selectRaw('MAX(deadline_extended_to) as deadline_extended_to')
+            ->groupBy('period_key', 'year', 'month', 'label', 'starts_on', 'ends_on', 'is_open')
             ->orderByDesc('year')
             ->orderByDesc('month')
             ->get()
-            ->map(fn (RcsaPeriod $period) => $this->periodSummary($period));
+            ->map(function ($row) use ($now) {
+                $period = new RcsaPeriod(
+                    id: (int) $row->period_key,
+                    year: (int) $row->year,
+                    month: (int) $row->month,
+                    label: (string) $row->label,
+                    starts_on: Carbon::parse($row->starts_on)->startOfDay(),
+                    ends_on: Carbon::parse($row->ends_on)->startOfDay(),
+                    deadline_extended_to: $row->deadline_extended_to
+                        ? Carbon::parse($row->deadline_extended_to)->startOfDay()
+                        : null,
+                    is_open: (bool) $row->is_open,
+                );
+
+                return $this->periodSummary($period, null, $now);
+            })
+            // Hide future months until prepare opens (e.g. no December before 10 Dec).
+            ->filter(fn (array $summary) => ($summary['phase'] ?? '') !== 'upcoming')
+            ->values();
     }
 
     public function periodDetail(int $periodId): array
     {
-        $period = RcsaPeriod::query()->findOrFail($periodId);
+        $period = $this->findPeriodOrFail($periodId);
         $this->syncBranchPlaceholders($period);
-
         $branches = $this->branchRows($period);
 
         return [
@@ -104,7 +121,7 @@ class RcsaMonthlyReportService
 
     public function checklist(int $periodId, ?string $branchName = null): array
     {
-        $period = RcsaPeriod::query()->findOrFail($periodId);
+        $period = $this->findPeriodOrFail($periodId);
         $this->syncBranchPlaceholders($period);
         $summary = $this->periodSummary($period);
         $branches = $this->branchRows($period);
@@ -122,7 +139,7 @@ class RcsaMonthlyReportService
         $canEdit = $periodOpen && in_array($branchStatus, ['pending', 'unlocked'], true);
         $useLive = $periodOpen && in_array($branchStatus, ['pending', 'unlocked'], true);
 
-        if ($useLive || ($periodOpen && !$branchRow)) {
+        if ($useLive || ($periodOpen && ! $branchRow)) {
             $items = $this->liveItems($branchName);
             $source = 'live';
         } else {
@@ -130,8 +147,7 @@ class RcsaMonthlyReportService
             $source = 'snapshot';
         }
 
-        // HQ overview without branch: monitoring only.
-        if (!$branchName || $branchName === 'HQ' || $branchName === 'ALL') {
+        if (! $branchName || $branchName === 'HQ' || $branchName === 'ALL') {
             $canEdit = false;
             $items = $periodOpen ? $this->liveItems(null) : $this->snapshotItems($period, null);
             $source = $periodOpen ? 'live' : 'snapshot';
@@ -143,20 +159,36 @@ class RcsaMonthlyReportService
             ? Carbon::parse($branchRow['deadline'])
             : $this->effectiveDeadline($period);
         $now = Carbon::now()->startOfDay();
+        $phase = $summary['phase'];
+        $canSubmit = $periodOpen
+            && in_array($branchStatus, ['pending', 'unlocked'], true)
+            && $this->canSubmitPeriod($period, $now, $branchRow
+                ? RcsaSubmission::query()
+                    ->where('period_key', $period->id)
+                    ->whereHas('branch', fn ($q) => $q->where('name', $branchRow['branch']))
+                    ->first()
+                : null);
 
         return [
             'period' => $summary,
             'editable' => $canEdit,
             'periodOpen' => $periodOpen,
+            'canSubmit' => $canSubmit,
+            'phase' => $phase,
+            'phaseLabel' => $summary['phaseLabel'],
             'source' => $source,
+            'prepareOpensOn' => $summary['prepareOpensOn'],
+            'prepareOpensLabel' => $summary['prepareOpensLabel'],
+            'submitOpensOn' => $summary['submitOpensOn'],
+            'submitOpensLabel' => $summary['submitOpensLabel'],
             'deadline' => $deadline->format('Y-m-d'),
             'deadlineLabel' => $deadline->format('j M Y'),
             'daysRemaining' => (int) $now->diffInDays($deadline, false),
             'isActive' => $summary['isActive'],
-            'branch' => $branchRow['branch'] ?? ($branchName && !in_array($branchName, ['HQ', 'ALL'], true) ? $branchName : null),
+            'branch' => $branchRow['branch'] ?? ($branchName && ! in_array($branchName, ['HQ', 'ALL'], true) ? $branchName : null),
             'branchStatus' => $branchStatus,
             'branches' => $branches->values(),
-            'workspaceUrl' => ($branchRow && $periodOpen)
+            'workspaceUrl' => ($branchRow && $periodOpen && in_array($branchStatus, ['pending', 'unlocked'], true))
                 ? url('/rcsa/workspace/'.$period->id.'?branch='.urlencode($branchRow['branch']))
                 : null,
             'items' => $items,
@@ -165,14 +197,15 @@ class RcsaMonthlyReportService
                 && ($summary['isActive'] || false),
             'canHqUnlockPast' => $periodOpen && $branchStatus === 'submitted' && ! ($summary['isActive'] ?? false),
             'message' => $this->checklistMessage(
-                $periodOpen,
+                $phase,
                 $branchStatus,
                 $branchRow['extended'] ?? false,
-                $summary['isActive'] ?? false
+                $summary['isActive'] ?? false,
+                $summary
             ),
             'roleHints' => [
                 'hq' => 'Monitor submissions, unlock access, and extend deadlines.',
-                'branch' => 'Submit current month. Unlock to edit. Past months need Head Office unlock.',
+                'branch' => 'Prepare in Workspace from the 10th. Submit between the 1st and 10th of the next month.',
             ],
         ];
     }
@@ -183,7 +216,7 @@ class RcsaMonthlyReportService
         $branch = Branch::query()->where('name', $branchName)->where('is_active', true)->firstOrFail();
 
         $submission = RcsaSubmission::query()
-            ->where('rcsa_period_id', $period->id)
+            ->where('period_key', $period->id)
             ->where('branch_id', $branch->id)
             ->firstOrFail();
 
@@ -195,7 +228,7 @@ class RcsaMonthlyReportService
         $submission->save();
 
         return [
-            'submission' => $this->mapSubmission($submission->fresh(['branch', 'period'])),
+            'submission' => $this->mapSubmission($submission->fresh(['branch'])),
             'period' => $this->periodDetail($period->id),
             'workspaceUrl' => url('/rcsa/workspace/'.$period->id.'?branch='.urlencode($branch->name)),
         ];
@@ -207,20 +240,21 @@ class RcsaMonthlyReportService
             throw new InvalidArgumentException('Extend by 1–90 days.');
         }
 
-        $period = RcsaPeriod::query()->findOrFail($periodId);
+        $period = $this->findPeriodOrFail($periodId);
         $this->syncBranchPlaceholders($period);
         $now = Carbon::now()->startOfDay();
 
         if ($branchName && $branchName !== 'HQ' && $branchName !== 'ALL') {
             $branch = Branch::query()->where('name', $branchName)->where('is_active', true)->firstOrFail();
             $submission = RcsaSubmission::query()
-                ->where('rcsa_period_id', $period->id)
+                ->where('period_key', $period->id)
                 ->where('branch_id', $branch->id)
                 ->firstOrFail();
 
             $current = $this->effectiveDeadline($period, $submission);
             $from = $current->greaterThan($now) ? $current : $now;
             $submission->deadline_extended_to = $from->copy()->addDays($days)->toDateString();
+            $submission->is_open = true;
             $submission->save();
 
             return [
@@ -235,16 +269,21 @@ class RcsaMonthlyReportService
 
         $current = $this->effectiveDeadline($period);
         $from = $current->greaterThan($now) ? $current : $now;
-        $period->deadline_extended_to = $from->copy()->addDays($days)->toDateString();
-        $period->is_open = true;
-        $period->save();
+        $extendedTo = $from->copy()->addDays($days)->toDateString();
+
+        RcsaSubmission::query()
+            ->where('period_key', $period->id)
+            ->update([
+                'deadline_extended_to' => $extendedTo,
+                'is_open' => true,
+            ]);
 
         return [
             'scope' => 'all',
             'branch' => null,
             'days' => $days,
-            'deadline' => $period->deadline_extended_to,
-            'deadlineLabel' => Carbon::parse($period->deadline_extended_to)->format('j M Y'),
+            'deadline' => $extendedTo,
+            'deadlineLabel' => Carbon::parse($extendedTo)->format('j M Y'),
             'period' => $this->periodDetail($period->id),
         ];
     }
@@ -254,26 +293,26 @@ class RcsaMonthlyReportService
         $branch = Branch::query()->where('name', $branchName)->where('is_active', true)->firstOrFail();
         $this->ensureNearbyPeriods();
 
-        $rows = RcsaSubmission::with('period')
+        $rows = RcsaSubmission::query()
             ->where('branch_id', $branch->id)
+            ->orderByDesc('year')
+            ->orderByDesc('month')
             ->get()
-            ->sortByDesc(fn (RcsaSubmission $row) => sprintf('%04d-%02d', $row->period?->year, $row->period?->month))
-            ->values()
             ->map(function (RcsaSubmission $row) use ($branch) {
-                $period = $row->period;
-                $open = $period ? $this->isOpenForBranch($period, $branch->name) : false;
-                $isActive = $period ? $this->isActiveReportingMonth($period) : false;
+                $period = $row->reportingPeriod();
+                $open = $this->isOpenForBranch($period, $branch->name);
+                $isActive = $this->isActiveReportingMonth($period);
 
                 return [
                     'id' => $row->id,
-                    'periodId' => $row->rcsa_period_id,
-                    'period' => $period?->label,
-                    'year' => $period?->year,
-                    'month' => $period?->month,
+                    'periodId' => $row->period_key,
+                    'period' => $row->label,
+                    'year' => $row->year,
+                    'month' => $row->month,
                     'status' => $row->status,
                     'submittedAt' => $row->submitted_at?->format('Y-m-d H:i'),
-                    'deadline' => $period ? $this->effectiveDeadline($period, $row)->format('Y-m-d') : null,
-                    'deadlineLabel' => $period ? $this->effectiveDeadline($period, $row)->format('j M Y') : null,
+                    'deadline' => $this->effectiveDeadline($period, $row)->format('Y-m-d'),
+                    'deadlineLabel' => $this->effectiveDeadline($period, $row)->format('j M Y'),
                     'open' => $open,
                     'isActive' => $isActive,
                     'canUnlock' => $open && $isActive && $row->status === 'submitted',
@@ -284,10 +323,11 @@ class RcsaMonthlyReportService
                         ? (int) round(($row->yes_count / $row->total_count) * 100)
                         : 0,
                     'workspaceUrl' => $open
-                        ? url('/rcsa/workspace/'.$row->rcsa_period_id.'?branch='.urlencode($branch->name))
+                        ? url('/rcsa/workspace/'.$row->period_key.'?branch='.urlencode($branch->name))
                         : null,
                 ];
-            });
+            })
+            ->values();
 
         return [
             'branch' => $branch->name,
@@ -297,8 +337,8 @@ class RcsaMonthlyReportService
 
     public function assertPeriodOpenForBranch(int $periodId, string $branchName): RcsaPeriod
     {
-        $period = RcsaPeriod::query()->findOrFail($periodId);
-        if (!$this->isOpenForBranch($period, $branchName)) {
+        $period = $this->findPeriodOrFail($periodId);
+        if (! $this->isOpenForBranch($period, $branchName)) {
             throw new InvalidArgumentException('This RCSA month is closed for this branch. Ask Head Office to extend the deadline.');
         }
 
@@ -312,7 +352,7 @@ class RcsaMonthlyReportService
         }
 
         $period = $this->ensureActivePeriod();
-        if (!$this->isPeriodOpen($period)) {
+        if (! $this->isPeriodOpen($period)) {
             throw new InvalidArgumentException('RCSA editing is closed for now.');
         }
 
@@ -324,23 +364,19 @@ class RcsaMonthlyReportService
         $this->ensureNearbyPeriods();
         $branch = Branch::query()->where('name', $branchName)->where('is_active', true)->firstOrFail();
 
-        $periods = RcsaPeriod::query()
+        $submissions = RcsaSubmission::query()
+            ->where('branch_id', $branch->id)
             ->orderByDesc('year')
             ->orderByDesc('month')
             ->get();
 
-        foreach ($periods as $period) {
-            if (!$this->isOpenForBranch($period, $branchName)) {
+        foreach ($submissions as $submission) {
+            $period = $submission->reportingPeriod();
+            if (! $this->isOpenForBranch($period, $branchName)) {
                 continue;
             }
 
-            $submission = RcsaSubmission::query()
-                ->where('rcsa_period_id', $period->id)
-                ->where('branch_id', $branch->id)
-                ->first();
-
-            $status = $submission?->status ?? 'pending';
-            if (in_array($status, ['pending', 'unlocked'], true)) {
+            if (in_array($submission->status, ['pending', 'unlocked'], true)) {
                 return $period;
             }
         }
@@ -350,33 +386,51 @@ class RcsaMonthlyReportService
 
     public function assertCanEditBranch(?string $branchName = null, ?int $assessmentId = null): void
     {
-        if (!$branchName && $assessmentId) {
+        if (! $branchName && $assessmentId) {
             $assessment = RcsaAssessment::with('branch:id,name')->findOrFail($assessmentId);
             $branchName = $assessment->branch?->name;
         }
 
-        if (!$branchName) {
+        if (! $branchName) {
             throw new InvalidArgumentException('Select a branch before editing RCSA.');
         }
 
         $this->openEditablePeriodForBranch($branchName);
     }
 
-    private function checklistMessage(bool $periodOpen, string $branchStatus, bool $extended = false, bool $isActive = false): string
-    {
-        if (!$periodOpen) {
-            return 'Past report — read only.';
+    /**
+     * @param  array<string, mixed>  $summary
+     */
+    private function checklistMessage(
+        string $phase,
+        string $branchStatus,
+        bool $extended = false,
+        bool $isActive = false,
+        array $summary = [],
+    ): string {
+        $suffix = $extended ? ' (deadline extended)' : '';
+        $prepareLabel = $summary['prepareOpensLabel'] ?? 'the 10th';
+        $submitLabel = ($summary['submitOpensLabel'] ?? '1st').' – '.($summary['deadlineLabel'] ?? '10th');
+
+        if ($phase === 'upcoming') {
+            return "Not open yet — prepare starts {$prepareLabel}. Submit window {$submitLabel}.";
         }
 
-        $suffix = $extended ? ' (deadline extended)' : '';
+        if ($phase === 'closed') {
+            return 'Closed — past the 10th deadline. Ask Head Office to unlock or extend if needed.';
+        }
 
         return match ($branchStatus) {
             'submitted' => $isActive
-                ? 'Submitted — unlock to edit in workspace, then submit again.'.$suffix
-                : 'Submitted past month — only Head Office can unlock.'.$suffix,
-            'unlocked' => 'Unlocked — open workspace, edit, then submit again.'.$suffix,
-            'overview' => 'Head Office view — pick a branch to unlock or extend.',
-            default => 'Draft — complete checklist, then submit.'.$suffix,
+                ? 'Submitted — unlock to revise in Workspace, then submit again before '.$summary['deadlineLabel'].$suffix
+                : 'Submitted — only Head Office can unlock past months.'.$suffix,
+            'unlocked' => 'Unlocked — revise in Workspace, then submit again before '.$summary['deadlineLabel'].$suffix,
+            'overview' => 'Head Office view — pick a branch to monitor, unlock, or open Workspace.',
+            default => match ($phase) {
+                'prepare' => "Prepare phase — edit in Workspace from {$prepareLabel}. Submit opens {$summary['submitOpensLabel']}.{$suffix}",
+                'submit' => "Submit window open ({$submitLabel}) — finish in Workspace and submit.{$suffix}",
+                default => 'Open Workspace to prepare the monthly RCSA report.'.$suffix,
+            },
         };
     }
 
@@ -384,14 +438,35 @@ class RcsaMonthlyReportService
     {
         $period = $this->assertPeriodOpenForBranch($periodId, $branchName);
         $branch = Branch::query()->where('name', $branchName)->where('is_active', true)->firstOrFail();
+        $submission = RcsaSubmission::query()
+            ->where('period_key', $period->id)
+            ->where('branch_id', $branch->id)
+            ->first();
+
+        if (! $this->canSubmitPeriod($period, null, $submission)) {
+            $opens = $this->submitOpensOn($period->year, $period->month)->format('j M Y');
+            $closes = $this->deadlineFor($period->year, $period->month)->format('j M Y');
+            throw new InvalidArgumentException(
+                "Submit is only allowed from {$opens} to {$closes}. Keep preparing in Workspace until then."
+            );
+        }
+
 
         return DB::transaction(function () use ($period, $branch, $submittedBy, $notes) {
             $submission = RcsaSubmission::firstOrCreate(
                 [
-                    'rcsa_period_id' => $period->id,
+                    'period_key' => $period->id,
                     'branch_id' => $branch->id,
                 ],
-                ['status' => 'pending']
+                [
+                    'year' => $period->year,
+                    'month' => $period->month,
+                    'label' => $period->label,
+                    'starts_on' => $period->starts_on->toDateString(),
+                    'ends_on' => $period->ends_on->toDateString(),
+                    'is_open' => true,
+                    'status' => 'pending',
+                ]
             );
 
             $assessments = RcsaAssessment::with(['template.category'])
@@ -438,16 +513,43 @@ class RcsaMonthlyReportService
                 'notes' => $notes,
             ])->save();
 
-            return $this->mapSubmission($submission->fresh(['branch', 'period', 'items']));
+            return $this->mapSubmission($submission->fresh(['branch', 'items']));
         });
     }
 
     public function submissionDetail(int $submissionId): array
     {
-        $submission = RcsaSubmission::with(['branch', 'period', 'items' => fn ($q) => $q->orderBy('sort_order')])
+        $submission = RcsaSubmission::with(['branch', 'items' => fn ($q) => $q->orderBy('sort_order')])
             ->findOrFail($submissionId);
 
-        return $this->mapSubmission($submission, true);
+        $detail = $this->mapSubmission($submission, true);
+        $period = $submission->reportingPeriod();
+        $open = $this->isPeriodOpen($period, null, $submission);
+        $phase = $this->phaseFor($period, null, $submission);
+        $canEdit = $open && in_array($submission->status, ['pending', 'unlocked'], true);
+        $branchName = $submission->branch?->name;
+
+        $detail['phase'] = $phase;
+        $detail['phaseLabel'] = $this->phaseLabel($phase);
+        $detail['periodOpen'] = $open;
+        $detail['canEdit'] = $canEdit;
+        $detail['workspaceUrl'] = ($canEdit && $branchName)
+            ? url('/rcsa/workspace/'.$submission->period_key.'?branch='.urlencode($branchName))
+            : null;
+        $detail['viewUrl'] = url('/rcsa/reports/submissions/'.$submission->id.'/view');
+        $detail['exportCsvUrl'] = url('/rcsa/reports/submissions/'.$submission->id.'/export/csv');
+        $detail['exportExcelUrl'] = url('/rcsa/reports/submissions/'.$submission->id.'/export/excel');
+        $detail['importTemplateUrl'] = url('/rcsa/reports/submissions/'.$submission->id.'/import/template');
+        $detail['importUrl'] = url('/rcsa/reports/submissions/'.$submission->id.'/import');
+        $detail['deadlineLabel'] = $this->effectiveDeadline($period, $submission)->format('j M Y');
+        $detail['windowText'] = sprintf(
+            'Prepare from %s · Submit %s – %s',
+            $this->prepareOpensOn($period->year, $period->month)->format('j M'),
+            $this->submitOpensOn($period->year, $period->month)->format('j M'),
+            $this->effectiveDeadline($period, $submission)->format('j M Y')
+        );
+
+        return $detail;
     }
 
     public function openOrCreatePeriod(?int $year = null, ?int $month = null): array
@@ -463,7 +565,7 @@ class RcsaMonthlyReportService
 
     public function isPeriodEditable(RcsaPeriod $period, ?Carbon $now = null): bool
     {
-        return $this->isActiveReportingMonth($period, $now);
+        return $this->isPeriodOpen($period, $now);
     }
 
     public function isActiveReportingMonth(RcsaPeriod $period, ?Carbon $now = null): bool
@@ -475,33 +577,25 @@ class RcsaMonthlyReportService
             && (int) $period->month === (int) $active->month;
     }
 
-    public function isPeriodOpen(RcsaPeriod $period, ?Carbon $now = null): bool
+    public function prepareOpensOn(int $year, int $month): Carbon
     {
-        $now = ($now ?: Carbon::now())->startOfDay();
-        $deadline = $this->effectiveDeadline($period);
-
-        return $now->lte($deadline);
+        return Carbon::create($year, $month, self::PREPARE_DAY)->startOfDay();
     }
 
-    public function isOpenForBranch(RcsaPeriod $period, string $branchName, ?Carbon $now = null): bool
+    public function submitOpensOn(int $year, int $month): Carbon
     {
-        $now = ($now ?: Carbon::now())->startOfDay();
-        $branch = Branch::query()->where('name', $branchName)->first();
-        if (!$branch) {
-            return false;
-        }
-
-        $submission = RcsaSubmission::query()
-            ->where('rcsa_period_id', $period->id)
-            ->where('branch_id', $branch->id)
-            ->first();
-
-        return $now->lte($this->effectiveDeadline($period, $submission));
+        return Carbon::create($year, $month, 1)
+            ->addMonthNoOverflow()
+            ->day(self::SUBMIT_OPEN_DAY)
+            ->startOfDay();
     }
 
     public function deadlineFor(int $year, int $month): Carbon
     {
-        return Carbon::create($year, $month, 1)->addMonth()->day(self::DEADLINE_DAY)->startOfDay();
+        return Carbon::create($year, $month, 1)
+            ->addMonthNoOverflow()
+            ->day(self::DEADLINE_DAY)
+            ->startOfDay();
     }
 
     public function effectiveDeadline(RcsaPeriod $period, ?RcsaSubmission $submission = null): Carbon
@@ -509,7 +603,7 @@ class RcsaMonthlyReportService
         $deadline = $this->deadlineFor($period->year, $period->month);
 
         if ($period->deadline_extended_to) {
-            $extended = Carbon::parse($period->deadline_extended_to)->startOfDay();
+            $extended = $period->deadline_extended_to->copy()->startOfDay();
             if ($extended->greaterThan($deadline)) {
                 $deadline = $extended;
             }
@@ -525,11 +619,103 @@ class RcsaMonthlyReportService
         return $deadline;
     }
 
+    public function phaseFor(RcsaPeriod $period, ?Carbon $now = null, ?RcsaSubmission $submission = null): string
+    {
+        $now = ($now ?: Carbon::now())->startOfDay();
+        $prepareOpens = $this->prepareOpensOn($period->year, $period->month);
+        $submitOpens = $this->submitOpensOn($period->year, $period->month);
+        $deadline = $this->effectiveDeadline($period, $submission);
+
+        if ($now->lt($prepareOpens)) {
+            return 'upcoming';
+        }
+
+        if ($now->gt($deadline)) {
+            return 'closed';
+        }
+
+        if ($now->lt($submitOpens)) {
+            return 'prepare';
+        }
+
+        return 'submit';
+    }
+
+    public function phaseLabel(string $phase): string
+    {
+        return match ($phase) {
+            'upcoming' => 'Not open yet',
+            'prepare' => 'Prepare',
+            'submit' => 'Submit window',
+            'closed' => 'Closed',
+            default => 'Unknown',
+        };
+    }
+
+    public function isPeriodOpen(RcsaPeriod $period, ?Carbon $now = null, ?RcsaSubmission $submission = null): bool
+    {
+        $now = ($now ?: Carbon::now())->startOfDay();
+        $prepareOpens = $this->prepareOpensOn($period->year, $period->month);
+        $deadline = $this->effectiveDeadline($period, $submission);
+
+        return $now->gte($prepareOpens) && $now->lte($deadline);
+    }
+
+    public function canSubmitPeriod(RcsaPeriod $period, ?Carbon $now = null, ?RcsaSubmission $submission = null): bool
+    {
+        $now = ($now ?: Carbon::now())->startOfDay();
+        $submitOpens = $this->submitOpensOn($period->year, $period->month);
+        $deadline = $this->effectiveDeadline($period, $submission);
+
+        return $now->gte($submitOpens) && $now->lte($deadline);
+    }
+
+    public function isOpenForBranch(RcsaPeriod $period, string $branchName, ?Carbon $now = null): bool
+    {
+        $now = ($now ?: Carbon::now())->startOfDay();
+        $branch = Branch::query()->where('name', $branchName)->first();
+        if (! $branch) {
+            return false;
+        }
+
+        $submission = RcsaSubmission::query()
+            ->where('period_key', $period->id)
+            ->where('branch_id', $branch->id)
+            ->first();
+
+        return $this->isPeriodOpen($period, $now, $submission);
+    }
+
+    public function findPeriodOrFail(int $periodKey): RcsaPeriod
+    {
+        $rows = RcsaSubmission::query()
+            ->where('period_key', $periodKey)
+            ->get();
+
+        if ($rows->isEmpty()) {
+            $year = intdiv($periodKey, 100);
+            $month = $periodKey % 100;
+            if ($year < 2020 || $month < 1 || $month > 12) {
+                throw (new \Illuminate\Database\Eloquent\ModelNotFoundException)
+                    ->setModel(RcsaSubmission::class, [$periodKey]);
+            }
+
+            return $this->ensurePeriod($year, $month);
+        }
+
+        return RcsaPeriod::fromSubmissionGroup($rows);
+    }
+
+    /**
+     * Focus month for dashboards:
+     * - Days 1–10: previous month (submit window)
+     * - Days 11–end: current month (prepare phase)
+     * Example: 5 Dec → November; 15 Nov → November; 10 Nov → October (deadline day).
+     */
     private function activePeriodDate(?Carbon $now = null): Carbon
     {
         $now = ($now ?: Carbon::now())->startOfDay();
 
-        // Until the 10th, the previous month remains the fillable report month.
         if ($now->day <= self::DEADLINE_DAY) {
             return $now->copy()->subMonthNoOverflow()->startOfMonth();
         }
@@ -537,14 +723,20 @@ class RcsaMonthlyReportService
         return $now->copy()->startOfMonth();
     }
 
-    private function ensureNearbyPeriods(): void
+    private function ensureNearbyPeriods(?Carbon $now = null): void
     {
-        $active = $this->activePeriodDate();
+        $now = ($now ?: Carbon::now())->startOfDay();
+        $active = $this->activePeriodDate($now);
         $this->ensurePeriod($active->year, $active->month);
+
         $prev = $active->copy()->subMonthNoOverflow();
         $this->ensurePeriod($prev->year, $prev->month);
+
+        // Do not create next month until its prepare day (10th) arrives.
         $next = $active->copy()->addMonthNoOverflow();
-        $this->ensurePeriod($next->year, $next->month);
+        if ($now->gte($this->prepareOpensOn($next->year, $next->month))) {
+            $this->ensurePeriod($next->year, $next->month);
+        }
     }
 
     private function liveItems(?string $branchName = null): array
@@ -571,7 +763,7 @@ class RcsaMonthlyReportService
     private function snapshotItems(RcsaPeriod $period, ?string $branchName = null): array
     {
         $query = RcsaSubmission::with(['branch:id,name', 'items' => fn ($q) => $q->orderBy('sort_order')])
-            ->where('rcsa_period_id', $period->id)
+            ->where('period_key', $period->id)
             ->where('status', 'submitted');
 
         if ($branchName && $branchName !== 'HQ' && $branchName !== 'ALL') {
@@ -598,32 +790,51 @@ class RcsaMonthlyReportService
         return $items;
     }
 
-    private function syncBranchPlaceholders(RcsaPeriod $period): void
+    /**
+     * @param  array<string, mixed>|null  $defaults
+     */
+    private function syncBranchPlaceholders(RcsaPeriod $period, ?array $defaults = null): void
     {
         $branchIds = Branch::query()->where('is_active', true)->pluck('id');
+        $defaults ??= [
+            'period_key' => $period->id,
+            'year' => $period->year,
+            'month' => $period->month,
+            'label' => $period->label,
+            'starts_on' => $period->starts_on->toDateString(),
+            'ends_on' => $period->ends_on->toDateString(),
+            'is_open' => $period->is_open,
+        ];
 
         foreach ($branchIds as $branchId) {
             RcsaSubmission::firstOrCreate(
                 [
-                    'rcsa_period_id' => $period->id,
+                    'period_key' => $period->id,
                     'branch_id' => $branchId,
                 ],
-                ['status' => 'pending']
+                [
+                    ...$defaults,
+                    'status' => 'pending',
+                ]
             );
         }
     }
 
-    private function periodSummary(RcsaPeriod $period, ?Collection $branches = null): array
+    private function periodSummary(RcsaPeriod $period, ?Collection $branches = null, ?Carbon $now = null): array
     {
+        $now = ($now ?: Carbon::now())->startOfDay();
         $branches ??= $this->branchRows($period);
         $submitted = $branches->where('status', 'submitted')->count();
         $pending = $branches->where('status', 'pending')->count();
         $unlocked = $branches->where('status', 'unlocked')->count();
         $deadline = $this->effectiveDeadline($period);
         $baseDeadline = $this->deadlineFor($period->year, $period->month);
-        $now = Carbon::now()->startOfDay();
+        $prepareOpens = $this->prepareOpensOn($period->year, $period->month);
+        $submitOpens = $this->submitOpensOn($period->year, $period->month);
+        $phase = $this->phaseFor($period, $now);
         $isActive = $this->isActiveReportingMonth($period, $now);
         $isOpen = $this->isPeriodOpen($period, $now);
+        $canSubmit = $this->canSubmitPeriod($period, $now);
         $daysRemaining = $now->diffInDays($deadline, false);
 
         return [
@@ -631,17 +842,30 @@ class RcsaMonthlyReportService
             'year' => $period->year,
             'month' => $period->month,
             'label' => $period->label,
-            'startsOn' => $period->starts_on?->format('Y-m-d'),
-            'endsOn' => $period->ends_on?->format('Y-m-d'),
+            'startsOn' => $period->starts_on->format('Y-m-d'),
+            'endsOn' => $period->ends_on->format('Y-m-d'),
+            'prepareOpensOn' => $prepareOpens->format('Y-m-d'),
+            'prepareOpensLabel' => $prepareOpens->format('j M Y'),
+            'submitOpensOn' => $submitOpens->format('Y-m-d'),
+            'submitOpensLabel' => $submitOpens->format('j M Y'),
             'deadline' => $deadline->format('Y-m-d'),
             'deadlineLabel' => $deadline->format('j M Y'),
             'baseDeadline' => $baseDeadline->format('Y-m-d'),
             'baseDeadlineLabel' => $baseDeadline->format('j M Y'),
             'extended' => $deadline->greaterThan($baseDeadline),
             'daysRemaining' => (int) $daysRemaining,
+            'phase' => $phase,
+            'phaseLabel' => $this->phaseLabel($phase),
+            'canSubmit' => $canSubmit,
             'isOpen' => $isOpen,
             'isActive' => $isActive,
             'editable' => $isOpen,
+            'windowText' => sprintf(
+                'Prepare from %s · Submit %s – %s',
+                $prepareOpens->format('j M'),
+                $submitOpens->format('j M'),
+                $deadline->format('j M Y')
+            ),
             'totalBranches' => $branches->count(),
             'submittedCount' => $submitted,
             'pendingCount' => $pending,
@@ -657,13 +881,14 @@ class RcsaMonthlyReportService
         $baseDeadline = $this->deadlineFor($period->year, $period->month);
 
         return RcsaSubmission::with('branch:id,name')
-            ->where('rcsa_period_id', $period->id)
+            ->where('period_key', $period->id)
             ->get()
             ->sortBy(fn (RcsaSubmission $row) => $row->branch?->name)
             ->values()
             ->map(function (RcsaSubmission $row) use ($period, $baseDeadline) {
                 $deadline = $this->effectiveDeadline($period, $row);
-                $open = Carbon::now()->startOfDay()->lte($deadline);
+                $open = $this->isPeriodOpen($period, null, $row);
+                $phase = $this->phaseFor($period, null, $row);
                 $late = $row->status === 'submitted'
                     && $row->submitted_at
                     && $row->submitted_at->gt($baseDeadline->copy()->endOfDay());
@@ -676,6 +901,8 @@ class RcsaMonthlyReportService
                     'submittedBy' => $row->submitted_by,
                     'late' => $late,
                     'open' => $open,
+                    'phase' => $phase,
+                    'canSubmit' => $this->canSubmitPeriod($period, null, $row),
                     'deadline' => $deadline->format('Y-m-d'),
                     'deadlineLabel' => $deadline->format('j M Y'),
                     'extended' => $deadline->greaterThan($baseDeadline),
@@ -695,8 +922,8 @@ class RcsaMonthlyReportService
     {
         $payload = [
             'id' => $submission->id,
-            'periodId' => $submission->rcsa_period_id,
-            'period' => $submission->period?->label,
+            'periodId' => $submission->period_key,
+            'period' => $submission->label,
             'branch' => $submission->branch?->name,
             'status' => $submission->status,
             'submittedAt' => $submission->submitted_at?->format('Y-m-d H:i'),

@@ -190,18 +190,47 @@ window.DashboardModal = (function () {
     }
 
     function closeModal() {
+        setRcsaStructureLocked(false);
         document.getElementById('itemModal').classList.add('hidden');
     }
 
+    function isHqSession(currentUserSession) {
+        return currentUserSession === 'HQ' || !!window.OpsControl?.auth?.isHq;
+    }
+
+    function setRcsaStructureLocked(locked) {
+        const categorySelect = document.getElementById('modalCategory');
+        const categoryCustom = document.getElementById('modalCategoryCustom');
+        const titleText = document.getElementById('modalTitleText');
+        const hint = document.getElementById('rcsaStructureLockHint');
+
+        if (categorySelect) categorySelect.disabled = !!locked;
+        if (categoryCustom) {
+            categoryCustom.disabled = !!locked;
+            if (locked) categoryCustom.classList.add('hidden');
+        }
+        if (titleText) {
+            titleText.readOnly = !!locked;
+            titleText.classList.toggle('bg-slate-100', !!locked);
+            titleText.classList.toggle('dark:bg-slate-800/80', !!locked);
+        }
+        if (hint) hint.classList.toggle('hidden', !locked);
+    }
+
     function openAddModal(currentTab, dashboardOptions, currentUserSession) {
-        document.getElementById('modalTitle').innerHTML = `<i class="fa-solid fa-plus-circle text-azania-navy dark:text-blue-400"></i> Add Record`;
+        document.getElementById('modalTitle').innerHTML = `<i class="fa-solid fa-plus-circle text-brand-navy dark:text-blue-400"></i> Add Record`;
         document.getElementById('unifiedForm').reset();
         document.getElementById('modalItemId').value = '';
         document.getElementById('modalModuleSelect').disabled = false;
         setSelectedModule(currentTab || 'maintenance', dashboardOptions, currentUserSession, { lockDestination: false });
+        setRcsaStructureLocked(false);
         if (currentTab === 'rcsa') {
             document.getElementById('rcsaStatus').value = 'N/E';
             window.DashboardRender.applyRcsaStatusColor(document.getElementById('rcsaStatus'), 'N/E');
+            const submitBtn = document.getElementById('modalSubmitBtn');
+            if (submitBtn && !isHqSession(currentUserSession)) {
+                submitBtn.textContent = 'Submit for approval';
+            }
         }
         document.getElementById('itemModal').classList.remove('hidden');
     }
@@ -210,7 +239,7 @@ window.DashboardModal = (function () {
         const item = appState[module].find((row) => Number(row.id) === Number(id));
         if (!item) return;
 
-        document.getElementById('modalTitle').innerHTML = `<i class="fa-solid fa-pen-to-square text-azania-navy dark:text-blue-400"></i> Edit #${item.id}`;
+        document.getElementById('modalTitle').innerHTML = `<i class="fa-solid fa-pen-to-square text-brand-navy dark:text-blue-400"></i> Edit #${item.id}`;
         document.getElementById('modalItemId').value = item.id;
         setSelectedModule(module, dashboardOptions, currentUserSession, { lockDestination: true });
 
@@ -229,6 +258,9 @@ window.DashboardModal = (function () {
 
         document.getElementById('modalTitleText').value = item.title || item.item || '';
 
+        const lockStructure = module === 'rcsa' && !isHqSession(currentUserSession);
+        setRcsaStructureLocked(lockStructure);
+
         if (module === 'maintenance') {
             document.getElementById('maintPriority').value = item.priority || 'Medium';
             document.getElementById('maintOfficer').value = item.officer || 'Operations Control Manager';
@@ -244,6 +276,8 @@ window.DashboardModal = (function () {
             document.getElementById('rcsaTargetDate').value = item.targetDate || '';
             document.getElementById('rcsaRemarks').value = item.remarks || '';
             document.getElementById('rcsaActionPlan').value = item.actionPlan || '';
+            const submitBtn = document.getElementById('modalSubmitBtn');
+            if (submitBtn) submitBtn.textContent = 'Save';
         }
 
         document.getElementById('itemModal').classList.remove('hidden');
@@ -324,5 +358,7 @@ window.DashboardModal = (function () {
         setSelectedModule,
         bindDestinationEvents,
         updateDestinationUI,
+        setRcsaStructureLocked,
+        isHqSession,
     };
 })();

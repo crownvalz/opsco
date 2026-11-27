@@ -5,7 +5,7 @@ namespace App\Services\Dashboard;
 use App\Models\Licence;
 use App\Models\MaintenanceIssue;
 use App\Models\RcsaAssessment;
-use Database\Seeders\AzaniaDashboardSeeder;
+use Database\Seeders\MonoDashboardSeeder;
 use Illuminate\Support\Facades\DB;
 
 class DashboardResetService
@@ -22,7 +22,7 @@ class DashboardResetService
             MaintenanceIssue::query()->delete();
         });
 
-        (new AzaniaDashboardSeeder)->run();
+        (new MonoDashboardSeeder)->run();
 
         return $this->state->payload();
     }

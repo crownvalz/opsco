@@ -112,8 +112,8 @@ window.DashboardRender = (function () {
                     <h3 class="text-xl font-bold text-rose-600 dark:text-rose-400 mt-1">${no}</h3>
                 </div>
                 <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-blue-200 dark:border-blue-950/60 shadow-sm">
-                    <p class="text-xs text-azania-navy dark:text-blue-400 font-medium">Rate</p>
-                    <h3 class="text-xl font-bold text-azania-navy dark:text-blue-400 mt-1">${rate}%</h3>
+                    <p class="text-xs text-brand-navy dark:text-blue-400 font-medium">Rate</p>
+                    <h3 class="text-xl font-bold text-brand-navy dark:text-blue-400 mt-1">${rate}%</h3>
                 </div>
             `;
         }
@@ -156,7 +156,7 @@ window.DashboardRender = (function () {
                     </td>
                     <td class="py-2.5 px-3 text-center whitespace-nowrap">
                         <div class="flex items-center justify-center space-x-1">
-                            <button type="button" data-edit="maintenance" data-id="${item.id}" class="action-btn text-slate-400 hover:text-azania-navy dark:hover:text-blue-400" title="Edit"><i class="fa-solid fa-pen"></i></button>
+                            <button type="button" data-edit="maintenance" data-id="${item.id}" class="action-btn text-slate-400 hover:text-brand-navy dark:hover:text-blue-400" title="Edit"><i class="fa-solid fa-pen"></i></button>
                             <button type="button" data-delete="maintenance" data-id="${item.id}" class="action-btn text-slate-400 hover:text-rose-600 dark:hover:text-rose-400" title="Delete"><i class="fa-solid fa-trash"></i></button>
                         </div>
                     </td>
@@ -199,7 +199,7 @@ window.DashboardRender = (function () {
                     </td>
                     <td class="py-2.5 px-3 text-center whitespace-nowrap">
                         <div class="flex items-center justify-center space-x-1">
-                            <button type="button" data-edit="licences" data-id="${item.id}" class="action-btn text-slate-400 hover:text-azania-navy dark:hover:text-blue-400" title="Edit"><i class="fa-solid fa-pen"></i></button>
+                            <button type="button" data-edit="licences" data-id="${item.id}" class="action-btn text-slate-400 hover:text-brand-navy dark:hover:text-blue-400" title="Edit"><i class="fa-solid fa-pen"></i></button>
                             <button type="button" data-delete="licences" data-id="${item.id}" class="action-btn text-slate-400 hover:text-rose-600 dark:hover:text-rose-400" title="Delete"><i class="fa-solid fa-trash"></i></button>
                         </div>
                     </td>
@@ -208,14 +208,23 @@ window.DashboardRender = (function () {
         });
     }
 
-    function renderRcsaTable(data, editable = true) {
+    function renderRcsaTable(data, editable = true, options = {}) {
         const tbody = document.getElementById('rcsaTableBody');
         const summary = document.getElementById('rcsaCountSummary');
-        if (summary) summary.textContent = `${data.length} items`;
+        const table = document.getElementById('rcsaWorkspaceTable');
+        const hideBranch = options.hideBranch === true
+            || (table && table.dataset.hideBranch === '1');
+        const colCount = hideBranch ? 8 : 9;
+
+        if (summary) {
+            summary.textContent = editable
+                ? `${data.length} items`
+                : `${data.length} items · edit in Workspace`;
+        }
         tbody.innerHTML = '';
 
         if (data.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="9" class="py-6 text-center text-slate-400 dark:text-slate-500">${editable ? 'No RCSA items found.' : 'No submitted report for this month.'}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="${colCount}" class="py-6 text-center text-slate-400 dark:text-slate-500">${editable ? 'No RCSA items found.' : 'No RCSA items for this selection. Open Workspace to add or edit.'}</td></tr>`;
             return;
         }
 
@@ -229,19 +238,31 @@ window.DashboardRender = (function () {
                    </select>`
                 : `<span class="rcsa-status ${rcsaStatusClass(item.status)} inline-block px-2 py-0.5 rounded text-[10px] font-bold border">${escapeHtml(item.status)}</span>`;
 
+            const canDelete = item.canDelete === true || (options.allowDelete === true && !!window.OpsControl?.auth?.isHq);
+            const deleteBtn = canDelete
+                ? `<button type="button" data-delete="rcsa" data-id="${item.id}" class="action-btn text-slate-400 hover:text-rose-600 dark:hover:text-rose-400" title="Delete"><i class="fa-solid fa-trash"></i></button>`
+                : '';
             const actionsCell = editable
                 ? `<div class="flex items-center justify-center space-x-1">
-                        <button type="button" data-edit="rcsa" data-id="${item.id}" class="action-btn text-slate-400 hover:text-azania-navy dark:hover:text-blue-400" title="Edit"><i class="fa-solid fa-pen"></i></button>
-                        <button type="button" data-delete="rcsa" data-id="${item.id}" class="action-btn text-slate-400 hover:text-rose-600 dark:hover:text-rose-400" title="Delete"><i class="fa-solid fa-trash"></i></button>
+                        <button type="button" data-edit="rcsa" data-id="${item.id}" class="action-btn text-slate-400 hover:text-brand-navy dark:hover:text-blue-400" title="Edit"><i class="fa-solid fa-pen"></i></button>
+                        ${deleteBtn}
                    </div>`
-                : `<span class="text-[10px] text-slate-400 font-semibold uppercase">Locked</span>`;
+                : `<span class="text-[10px] text-slate-400 font-semibold">Workspace</span>`;
+
+            const branchCell = hideBranch
+                ? ''
+                : `<td class="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">${escapeHtml(item.branch)}</td>`;
+
+            const pendingBadge = item.approvalStatus === 'pending'
+                ? `<span class="ml-1 inline-flex items-center rounded bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide">Pending approval</span>`
+                : '';
 
             tbody.innerHTML += `
-                <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
+                <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition ${item.approvalStatus === 'pending' ? 'bg-amber-50/40 dark:bg-amber-950/10' : ''}">
                     <td class="py-2.5 px-3 text-center font-mono text-slate-400 dark:text-slate-500 font-semibold whitespace-nowrap">#${item.id}</td>
-                    <td class="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">${escapeHtml(item.branch)}</td>
+                    ${branchCell}
                     <td class="py-2.5 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">${escapeHtml(item.category)}</td>
-                    <td class="py-2.5 px-3 min-w-[200px] max-w-xs md:max-w-md break-words whitespace-normal font-medium text-slate-800 dark:text-slate-200 leading-tight">${escapeHtml(item.item)}</td>
+                    <td class="py-2.5 px-3 min-w-[200px] max-w-xs md:max-w-md break-words whitespace-normal font-medium text-slate-800 dark:text-slate-200 leading-tight">${escapeHtml(item.item)}${pendingBadge}</td>
                     <td class="py-2.5 px-3 text-center whitespace-nowrap">${statusCell}</td>
                     <td class="py-2.5 px-3 min-w-[160px] max-w-xs break-words whitespace-normal text-slate-600 dark:text-slate-400 leading-tight">${escapeHtml(item.remarks || '-')}</td>
                     <td class="py-2.5 px-3 min-w-[160px] max-w-xs break-words whitespace-normal text-slate-600 dark:text-slate-400 leading-tight">${escapeHtml(item.actionPlan || '-')}</td>

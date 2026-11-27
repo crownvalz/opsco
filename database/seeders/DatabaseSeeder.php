@@ -13,10 +13,10 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
-        $this->call(AzaniaDashboardSeeder::class);
+        $this->call(MonoDashboardSeeder::class);
 
         User::query()->updateOrCreate(
-            ['email' => 'hq@azania.local'],
+            ['email' => 'hq@mono.local'],
             [
                 'name' => 'Head Office Admin',
                 'password' => 'Password1',
@@ -28,7 +28,7 @@ class DatabaseSeeder extends Seeder
         $branch = Branch::query()->where('is_active', true)->orderBy('name')->first();
         if ($branch) {
             User::query()->updateOrCreate(
-                ['email' => 'branch@azania.local'],
+                ['email' => 'branch@mono.local'],
                 [
                     'name' => $branch->name.' User',
                     'password' => 'Password1',

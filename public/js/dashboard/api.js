@@ -79,5 +79,22 @@ window.DashboardApi = (function () {
                 headers: headers(false),
             });
         },
+        async loadPendingRcsaApprovals() {
+            return request(cfg().routes.itemApprovals, { headers: headers(false) });
+        },
+        async approveRcsaItem(templateId, notes = '') {
+            return request(`${cfg().routes.itemApprovals}/${templateId}/approve`, {
+                method: 'POST',
+                headers: headers(true),
+                body: JSON.stringify({ notes }),
+            });
+        },
+        async rejectRcsaItem(templateId, notes = '') {
+            return request(`${cfg().routes.itemApprovals}/${templateId}/reject`, {
+                method: 'POST',
+                headers: headers(true),
+                body: JSON.stringify({ notes }),
+            });
+        },
     };
 })();

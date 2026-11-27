@@ -83,10 +83,15 @@ window.DashboardReports = (function () {
         checklistState = {
             editable: !!data.editable,
             periodOpen: !!data.periodOpen,
+            canSubmit: !!data.canSubmit,
+            phase: data.phase || data.period?.phase || null,
+            phaseLabel: data.phaseLabel || data.period?.phaseLabel || null,
             items: data.items || [],
             period: data.period,
             source: data.source,
             message: data.message || '',
+            prepareOpensLabel: data.prepareOpensLabel || data.period?.prepareOpensLabel,
+            submitOpensLabel: data.submitOpensLabel || data.period?.submitOpensLabel,
             deadlineLabel: data.deadlineLabel,
             daysRemaining: data.daysRemaining,
             branchStatus: data.branchStatus || 'pending',
@@ -140,25 +145,40 @@ window.DashboardReports = (function () {
         render();
     }
 
+    function periodOptionMark(period) {
+        if (period.isActive) return ' · Current';
+        if (period.phase === 'prepare') return ' · Prepare';
+        if (period.phase === 'submit') return ' · Submit';
+        if (period.editable || period.isOpen) return ' · Open';
+        return ' · Closed';
+    }
+
     function fillPeriodSelect() {
         const select = document.getElementById('reportPeriodSelect');
         if (!select) return;
         const selected = currentPeriod?.period?.id;
-        select.innerHTML = periods.map((period) => {
-            const mark = period.isActive ? ' · Current' : (period.editable ? ' · Open' : '');
-            return `<option value="${period.id}">${R().escapeHtml(period.label)}${mark}</option>`;
-        }).join('');
-        if (selected) select.value = selected;
+        select.innerHTML = periods.map((period) => (
+            `<option value="${period.id}">${R().escapeHtml(period.label)}${periodOptionMark(period)}</option>`
+        )).join('');
+        if (selected && periods.some((period) => Number(period.id) === Number(selected))) {
+            select.value = selected;
+        } else if (periods[0]) {
+            select.value = periods[0].id;
+        }
     }
 
     function fillRcsaMonthSelect() {
         const select = document.getElementById('rcsaMonthSelect');
         if (!select) return;
-        select.innerHTML = periods.map((period) => {
-            const mark = period.editable || period.isOpen ? ' · Open' : ' · Closed';
-            return `<option value="${period.id}">${R().escapeHtml(period.label)}${mark}</option>`;
-        }).join('');
-        if (selectedRcsaPeriodId) select.value = selectedRcsaPeriodId;
+        select.innerHTML = periods.map((period) => (
+            `<option value="${period.id}">${R().escapeHtml(period.label)}${periodOptionMark(period)}</option>`
+        )).join('');
+        if (selectedRcsaPeriodId && periods.some((period) => Number(period.id) === Number(selectedRcsaPeriodId))) {
+            select.value = selectedRcsaPeriodId;
+        } else if (periods[0]) {
+            selectedRcsaPeriodId = periods[0].id;
+            select.value = periods[0].id;
+        }
     }
 
     function fillRcsaBranchSelect() {
@@ -211,7 +231,6 @@ window.DashboardReports = (function () {
         const deadlineText = document.getElementById('rcsaDeadlineText');
         const flowHint = document.getElementById('rcsaFlowHint');
         const badge = document.getElementById('rcsaBranchStatusBadge');
-        const addBtn = document.getElementById('rcsaAddBtn');
         const submitBtn = document.getElementById('rcsaSubmitBtn');
         const unlockBtn = document.getElementById('rcsaUnlockBtn');
         const extendBtn = document.getElementById('rcsaExtendBtn');
@@ -221,31 +240,44 @@ window.DashboardReports = (function () {
 
         const periodOpen = checklistState.periodOpen;
         const status = checklistState.branchStatus || 'pending';
-        const editable = checklistState.editable;
         const hasBranch = !!checklistState.branch;
+        const phase = checklistState.phase || checklistState.period?.phase || (periodOpen ? 'prepare' : 'closed');
+        const canSubmit = !!checklistState.canSubmit;
 
         if (banner) {
-            banner.className = periodOpen
-                ? 'rounded-xl border px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-300'
-                : 'rounded-xl border px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-100 border-slate-200 text-slate-700 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300';
+            const tone = phase === 'submit'
+                ? 'bg-indigo-50 border-indigo-200 text-indigo-800 dark:bg-indigo-950/30 dark:border-indigo-900/40 dark:text-indigo-300'
+                : phase === 'prepare'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-300'
+                    : phase === 'upcoming'
+                        ? 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-950/30 dark:border-amber-900/40 dark:text-amber-300'
+                        : 'bg-slate-100 border-slate-200 text-slate-700 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300';
+            banner.className = `rounded-xl border px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${tone}`;
         }
         if (bannerText) {
-            bannerText.textContent = periodOpen
-                ? `${period.label} · Open for reporting`
-                : `${period.label} · Closed`;
+            const phaseLabel = checklistState.phaseLabel || checklistState.period?.phaseLabel || '';
+            bannerText.textContent = phaseLabel
+                ? `${period.label} · ${phaseLabel}`
+                : `${period.label}`;
         }
         if (deadlineText) {
+            const windowText = checklistState.period?.windowText
+                || `Prepare ${checklistState.prepareOpensLabel || '—'} · Submit by ${checklistState.deadlineLabel || '—'}`;
             const days = checklistState.daysRemaining;
-            deadlineText.textContent = periodOpen
-                ? (days >= 0
-                    ? `Deadline ${checklistState.deadlineLabel} · ${days}d left`
-                    : `Deadline ${checklistState.deadlineLabel}`)
-                : `Closed · Deadline was ${checklistState.deadlineLabel}`;
+            if (phase === 'upcoming') {
+                deadlineText.textContent = `Opens ${checklistState.prepareOpensLabel || checklistState.period?.prepareOpensLabel || '—'}`;
+            } else if (periodOpen) {
+                deadlineText.textContent = days >= 0
+                    ? `${windowText} · ${days}d left`
+                    : windowText;
+            } else {
+                deadlineText.textContent = `Closed · Deadline was ${checklistState.deadlineLabel || '—'}`;
+            }
         }
         if (flowHint) {
             flowHint.textContent = checklistState.message || (isHq()
                 ? 'Monitor → Unlock access → Extend days when needed'
-                : 'Draft → Submit → Unlock current month → Edit in workspace');
+                : 'Prepare from the 10th → Submit 1st–10th next month in Workspace');
         }
         if (badge) {
             const meta = statusBadgeMeta(status);
@@ -254,13 +286,18 @@ window.DashboardReports = (function () {
         }
 
         const isActiveMonth = !!checklistState.period?.isActive;
-        const showSubmit = !isHq() && periodOpen && hasBranch && (status === 'pending' || status === 'unlocked');
+        // Submit only during the 1st–10th window of the next month.
+        const showSubmit = !isHq()
+            && canSubmit
+            && phase === 'submit'
+            && hasBranch
+            && (status === 'pending' || status === 'unlocked');
         // Branch: unlock current month only. HQ: unlock current or past (if still open).
         const showUnlock = periodOpen && hasBranch && status === 'submitted'
             && (isHq() || isActiveMonth || checklistState.canUnlock);
         const showExtend = isHq() && hasBranch;
-        const showWorkspace = periodOpen && hasBranch && status === 'unlocked';
-        const showAdd = !isHq() && editable && hasBranch && status === 'pending';
+        // Prepare + submit phases: edit only in workspace.
+        const showWorkspace = periodOpen && hasBranch && (status === 'pending' || status === 'unlocked');
 
         if (submitBtn) submitBtn.classList.toggle('hidden', !showSubmit);
         if (unlockBtn) {
@@ -273,8 +310,15 @@ window.DashboardReports = (function () {
             }
         }
         if (extendBtn) extendBtn.classList.toggle('hidden', !showExtend);
-        if (workspaceBtn) workspaceBtn.classList.toggle('hidden', !showWorkspace);
-        if (addBtn) addBtn.classList.toggle('hidden', !showAdd);
+        if (workspaceBtn) {
+            workspaceBtn.classList.toggle('hidden', !showWorkspace);
+            const label = workspaceBtn.querySelector('span');
+            if (label) {
+                label.textContent = phase === 'prepare'
+                    ? 'Prepare in Workspace'
+                    : (status === 'unlocked' ? 'Open Workspace' : 'Edit in Workspace');
+            }
+        }
     }
 
     function renderKpis() {
@@ -383,15 +427,21 @@ window.DashboardReports = (function () {
             let actions = '';
 
             if (row.status === 'submitted') {
-                actions = `<button type="button" data-view-submission="${row.id}" class="action-btn text-slate-400 hover:text-azania-navy dark:hover:text-blue-400" title="View"><i class="fa-solid fa-eye"></i></button>`;
+                actions = `<a href="${submissionViewUrl(row.id)}" class="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 text-[10px] font-bold inline-block">View</a>`;
                 if (canAct) {
                     actions += ` <button type="button" data-unlock-branch="${R().escapeHtml(row.branch)}" class="px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold">Unlock</button>`;
                 }
-            } else if (row.status === 'unlocked') {
-                actions = `<button type="button" data-view-submission="${row.id}" class="action-btn text-slate-400 hover:text-azania-navy dark:hover:text-blue-400" title="View"><i class="fa-solid fa-eye"></i></button>`;
+            } else if (row.status === 'unlocked' || row.status === 'pending') {
+                if (row.status === 'unlocked') {
+                    actions = `<a href="${submissionViewUrl(row.id)}" class="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 text-[10px] font-bold inline-block">View</a>`;
+                } else {
+                    actions = canAct
+                        ? '<span class="text-[10px] text-slate-400 font-semibold">Draft</span>'
+                        : '<span class="text-[10px] text-slate-400 font-semibold uppercase">Closed</span>';
+                }
                 if (canAct) {
                     const url = `/rcsa/workspace/${period.id}?branch=${encodeURIComponent(row.branch)}`;
-                    actions += ` <a href="${url}" class="px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-bold inline-block">Workspace</a>`;
+                    actions += ` <a href="${url}" class="px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-bold inline-block">Edit</a>`;
                 }
             } else {
                 actions = canAct
@@ -426,7 +476,7 @@ window.DashboardReports = (function () {
         tbody.innerHTML = branchHistory.map((row) => {
             let actions = '';
             if (row.status === 'submitted' || row.status === 'unlocked') {
-                actions += `<button type="button" data-view-submission="${row.id}" class="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 text-[10px] font-bold">View</button>`;
+                actions += `<a href="${submissionViewUrl(row.id)}" class="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 text-[10px] font-bold inline-block">View</a>`;
             }
             // Branch can unlock current month; past submitted needs HQ.
             if (row.open && row.status === 'submitted') {
@@ -436,11 +486,11 @@ window.DashboardReports = (function () {
                     actions += ' <span class="text-[10px] text-slate-400 font-semibold">Needs HQ unlock</span>';
                 }
             }
-            if (row.open && row.status === 'unlocked' && row.workspaceUrl) {
-                actions += ` <a href="${row.workspaceUrl}" class="px-2 py-1 rounded bg-emerald-700 text-white text-[10px] font-bold inline-block">Workspace</a>`;
+            if (row.open && (row.status === 'pending' || row.status === 'unlocked') && row.workspaceUrl) {
+                actions += ` <a href="${row.workspaceUrl}" class="px-2 py-1 rounded bg-emerald-700 text-white text-[10px] font-bold inline-block">Edit</a>`;
             }
             if (row.open && (row.status === 'pending' || row.status === 'unlocked')) {
-                actions += ` <button type="button" data-open-month="${row.periodId}" class="px-2 py-1 rounded bg-indigo-700 text-white text-[10px] font-bold">Open</button>`;
+                actions += ` <button type="button" data-open-month="${row.periodId}" class="px-2 py-1 rounded bg-indigo-700 text-white text-[10px] font-bold">Preview</button>`;
             }
 
             return `
@@ -485,32 +535,12 @@ window.DashboardReports = (function () {
         return data;
     }
 
-    async function viewSubmission(submissionId) {
-        const data = await request(`${cfg().routes.reportSubmissions}/${submissionId}`);
-        const submission = data.submission;
-        const modal = document.getElementById('reportModal');
-        document.getElementById('reportModalTitle').textContent = `${submission.branch} · ${submission.period}`;
-        document.getElementById('reportModalMeta').textContent =
-            `${submission.submittedAt || ''} · YES ${submission.yes} · NO ${submission.no} · Rate ${submission.rate}%`;
+    function submissionViewUrl(submissionId) {
+        return `${cfg().routes.reportSubmissions}/${submissionId}/view`;
+    }
 
-        const body = document.getElementById('reportModalBody');
-        const items = submission.items || [];
-        body.innerHTML = items.length
-            ? items.map((item) => `
-                <tr>
-                    <td class="py-2 px-3 whitespace-nowrap">${R().escapeHtml(item.category || '-')}</td>
-                    <td class="py-2 px-3">${R().escapeHtml(item.item)}</td>
-                    <td class="py-2 px-3 text-center">
-                        <span class="rcsa-status ${R().rcsaStatusClass(item.status)} inline-block px-2 py-0.5 rounded text-[10px] font-bold border">${R().escapeHtml(item.status)}</span>
-                    </td>
-                    <td class="py-2 px-3">${R().escapeHtml(item.remarks || '-')}</td>
-                    <td class="py-2 px-3">${R().escapeHtml(item.actionPlan || '-')}</td>
-                    <td class="py-2 px-3 whitespace-nowrap">${R().escapeHtml(item.targetDate || '-')}</td>
-                </tr>
-            `).join('')
-            : `<tr><td colspan="6" class="py-6 text-center text-slate-400">No items.</td></tr>`;
-
-        modal.classList.remove('hidden');
+    function viewSubmission(submissionId) {
+        window.location.href = submissionViewUrl(submissionId);
     }
 
     function closeModal() {
@@ -681,6 +711,142 @@ window.DashboardReports = (function () {
             }
         });
 
+        function resolveImportSubmissionId() {
+            const branch = resolveBranch(getCurrentSession) || selectedRcsaBranch || checklistState.branch;
+            if (!branch) {
+                throw new Error('Select a branch on the RCSA tab before uploading.');
+            }
+            const row = (checklistState.branches || []).find((item) => item.branch === branch);
+            if (!row?.id) {
+                throw new Error('No RCSA submission found for the selected branch and month.');
+            }
+            return { submissionId: row.id, branch };
+        }
+
+        function openRcsaImportModal() {
+            if (!isHq()) {
+                showToast('Only Head Office can upload RCSA files.');
+                return;
+            }
+            try {
+                const { submissionId, branch } = resolveImportSubmissionId();
+                const modal = document.getElementById('rcsaImportModal');
+                const form = document.getElementById('rcsaImportForm');
+                const fileInput = document.getElementById('rcsaImportFile');
+                const templateLink = document.getElementById('rcsaImportTemplateLink');
+                const fileNameLabel = document.getElementById('rcsaImportFileName');
+                const importError = document.getElementById('rcsaImportError');
+                const importSuccess = document.getElementById('rcsaImportSuccess');
+
+                if (templateLink) {
+                    templateLink.href = `${cfg().routes.reportSubmissions}/${submissionId}/import/template`;
+                }
+                if (form) form.dataset.submissionId = String(submissionId);
+                if (form) form.dataset.branch = branch;
+                if (fileInput) fileInput.value = '';
+                if (fileNameLabel) fileNameLabel.textContent = 'No file selected';
+                importError?.classList.add('hidden');
+                importSuccess?.classList.add('hidden');
+                modal?.classList.remove('hidden');
+            } catch (error) {
+                showToast(error.message || 'Unable to open upload.');
+            }
+        }
+
+        document.getElementById('headerRcsaImportBtn')?.addEventListener('click', openRcsaImportModal);
+
+        document.querySelectorAll('[data-action="close-rcsa-import-modal"]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                document.getElementById('rcsaImportModal')?.classList.add('hidden');
+            });
+        });
+
+        document.getElementById('rcsaImportFile')?.addEventListener('change', (event) => {
+            const label = document.getElementById('rcsaImportFileName');
+            if (label) {
+                label.textContent = event.target.files?.[0]?.name || 'No file selected';
+            }
+        });
+
+        document.getElementById('rcsaImportForm')?.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (!isHq()) {
+                showToast('Only Head Office can upload RCSA files.');
+                return;
+            }
+
+            const form = event.target;
+            const submissionId = form.dataset.submissionId;
+            const fileInput = document.getElementById('rcsaImportFile');
+            const importError = document.getElementById('rcsaImportError');
+            const importSuccess = document.getElementById('rcsaImportSuccess');
+            const submitBtn = document.getElementById('rcsaImportSubmitBtn');
+
+            importError?.classList.add('hidden');
+            importSuccess?.classList.add('hidden');
+
+            if (!submissionId) {
+                showToast('Select a branch first.');
+                return;
+            }
+            if (!fileInput?.files?.length) {
+                if (importError) {
+                    importError.textContent = 'Choose a CSV or Excel file first.';
+                    importError.classList.remove('hidden');
+                }
+                return;
+            }
+
+            const body = new FormData();
+            body.append('file', fileInput.files[0]);
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.classList.add('opacity-70');
+            }
+
+            try {
+                const response = await fetch(`${cfg().routes.reportSubmissions}/${submissionId}/import`, {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': cfg().csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body,
+                });
+                const payload = await response.json();
+                if (!response.ok) {
+                    throw new Error(payload.message || 'Upload failed.');
+                }
+                if (importSuccess) {
+                    importSuccess.textContent = payload.message || 'Upload complete.';
+                    importSuccess.classList.remove('hidden');
+                }
+                showToast(payload.message || 'RCSA items uploaded.');
+                const branch = form.dataset.branch || resolveBranch(getCurrentSession);
+                const periodId = selectedRcsaPeriodId || currentPeriod?.period?.id;
+                if (periodId) {
+                    await loadChecklist(periodId, branch);
+                    if (typeof onChecklistChange === 'function') onChecklistChange(checklistState);
+                }
+                setTimeout(() => {
+                    document.getElementById('rcsaImportModal')?.classList.add('hidden');
+                }, 600);
+            } catch (error) {
+                if (importError) {
+                    importError.textContent = error.message || 'Upload failed.';
+                    importError.classList.remove('hidden');
+                } else {
+                    showToast(error.message || 'Upload failed.');
+                }
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.classList.remove('opacity-70');
+                }
+            }
+        });
+
         document.getElementById('rcsaUnlockBtn')?.addEventListener('click', async () => {
             const branch = resolveBranch(getCurrentSession);
             const isActiveMonth = !!checklistState.period?.isActive;
@@ -732,6 +898,15 @@ window.DashboardReports = (function () {
         });
 
         document.getElementById('branchGoRcsaBtn')?.addEventListener('click', () => {
+            const status = checklistState.branchStatus;
+            if (checklistState.periodOpen && (status === 'pending' || status === 'unlocked')) {
+                try {
+                    openWorkspace();
+                    return;
+                } catch (error) {
+                    // Fall through to RCSA preview tab.
+                }
+            }
             if (typeof switchTabFn === 'function') switchTabFn('rcsa');
         });
 

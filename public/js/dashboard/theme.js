@@ -10,7 +10,7 @@ window.DashboardTheme = (function () {
     }
 
     function initTheme() {
-        const savedTheme = localStorage.getItem('azania_theme')
+        const savedTheme = localStorage.getItem('mono_theme')
             || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
         document.documentElement.classList.toggle('dark', savedTheme === 'dark');
         updateThemeIcon();
@@ -18,7 +18,7 @@ window.DashboardTheme = (function () {
 
     function toggleDarkMode() {
         const isDark = document.documentElement.classList.toggle('dark');
-        localStorage.setItem('azania_theme', isDark ? 'dark' : 'light');
+        localStorage.setItem('mono_theme', isDark ? 'dark' : 'light');
         updateThemeIcon();
         if (typeof window.renderApp === 'function') window.renderApp();
     }

@@ -3,11 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ResolvesAuthBranch;
+use App\Models\RcsaSubmission;
 use App\Services\Dashboard\DashboardStateService;
 use App\Services\Dashboard\RcsaMonthlyReportService;
+use App\Services\Dashboard\RcsaSubmissionItemsImportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\View\View;
 use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class RcsaReportController extends Controller
 {
@@ -15,6 +20,7 @@ class RcsaReportController extends Controller
 
     public function __construct(
         private readonly RcsaMonthlyReportService $reports,
+        private readonly RcsaSubmissionItemsImportService $importer,
     ) {}
 
     public function index(): JsonResponse
@@ -87,18 +93,138 @@ class RcsaReportController extends Controller
 
     public function submission(Request $request, int $submission): JsonResponse
     {
+        $detail = $this->authorizedSubmission($request, $submission);
+
+        return response()->json([
+            'submission' => $detail,
+        ]);
+    }
+
+    public function submissionView(Request $request, int $submission): View
+    {
+        $detail = $this->authorizedSubmission($request, $submission);
+        $payload = app(DashboardStateService::class)->payload();
+        $user = $request->user()->loadMissing('branch');
+
+        return view('dashboard.rcsa-report-view', [
+            'report' => $detail,
+            'initialState' => $payload['state'],
+            'initialOptions' => $payload['options'],
+            'authUser' => $user->toDashboardAuth(),
+            'appName' => config('app.name', 'OpsControl'),
+            'title' => ($detail['period'] ?? 'RCSA').' · '.($detail['branch'] ?? 'Report'),
+        ]);
+    }
+
+    public function exportCsv(Request $request, int $submission): StreamedResponse
+    {
+        $detail = $this->authorizedSubmission($request, $submission);
+        $filename = $this->exportFilename($detail, 'csv');
+
+        return response()->streamDownload(function () use ($detail) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['Category', 'Item', 'Status', 'Remarks', 'Action Plan', 'Target Date']);
+            foreach ($detail['items'] ?? [] as $item) {
+                fputcsv($out, [
+                    $item['category'] ?? '',
+                    $item['item'] ?? '',
+                    $item['status'] ?? '',
+                    $item['remarks'] ?? '',
+                    $item['actionPlan'] ?? '',
+                    $item['targetDate'] ?? '',
+                ]);
+            }
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    public function exportExcel(Request $request, int $submission): Response
+    {
+        $detail = $this->authorizedSubmission($request, $submission);
+        $filename = $this->exportFilename($detail, 'xls');
+        $html = view('dashboard.rcsa-report-excel', ['report' => $detail])->render();
+
+        return response($html, 200, [
+            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Pragma' => 'no-cache',
+            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
+            'Expires' => '0',
+        ]);
+    }
+
+    public function importTemplate(int $submission): StreamedResponse
+    {
+        RcsaSubmission::query()->findOrFail($submission);
+
+        return response()->streamDownload(function () {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['Category', 'Item', 'Status', 'Remarks', 'Action Plan', 'Target Date']);
+            fputcsv($out, ['Credit Risk', 'Loan file review completed', 'YES', 'Reviewed this month', '', '2026-12-15']);
+            fputcsv($out, ['Operational Risk', 'Incident log updated', 'NO', 'Pending update', 'Update by week end', '2026-12-20']);
+            fclose($out);
+        }, 'rcsa-submission-items-template.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    public function importItems(Request $request, int $submission): JsonResponse
+    {
+        $this->assertHq($request);
+
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'max:5120', 'mimes:csv,txt,xlsx,xls'],
+        ], [
+            'file.required' => 'Choose a CSV or Excel file to upload.',
+            'file.mimes' => 'Upload a .csv, .xlsx, or .xls file only.',
+            'file.max' => 'File must be 5 MB or smaller.',
+        ]);
+
+        $model = RcsaSubmission::query()->findOrFail($submission);
+
+        try {
+            $result = $this->importer->import($model, $validated['file']);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'message' => "Uploaded {$result['imported']} item(s). Existing items were replaced.",
+            'imported' => $result['imported'],
+            'submission' => $result['submission'],
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function authorizedSubmission(Request $request, int $submission): array
+    {
         $detail = $this->reports->submissionDetail($submission);
 
         if ($request->user()?->isBranch()) {
             $own = $this->authBranchName($request);
             if (($detail['branch'] ?? null) !== $own) {
-                return response()->json(['message' => 'You can only view your own branch reports.'], 403);
+                abort(403, 'You can only view your own branch reports.');
             }
         }
 
-        return response()->json([
-            'submission' => $detail,
-        ]);
+        return $detail;
+    }
+
+    /**
+     * @param  array<string, mixed>  $detail
+     */
+    private function exportFilename(array $detail, string $extension): string
+    {
+        $period = preg_replace('/[^A-Za-z0-9]+/', '-', (string) ($detail['period'] ?? 'rcsa')) ?: 'rcsa';
+        $branch = preg_replace('/[^A-Za-z0-9]+/', '-', (string) ($detail['branch'] ?? 'branch')) ?: 'branch';
+
+        return strtolower(trim($period.'-'.$branch, '-')).'.'.$extension;
     }
 
     public function checklist(Request $request, int $period): JsonResponse
@@ -138,7 +264,7 @@ class RcsaReportController extends Controller
             return response()->json(['message' => 'Select a branch to unlock.'], 422);
         }
 
-        $periodModel = \App\Models\RcsaPeriod::query()->findOrFail($period);
+        $periodModel = $this->reports->findPeriodOrFail($period);
 
         // Branches may unlock only the current reporting month for their own branch.
         // Past months require Head Office.

@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardRecordController;
 use App\Http\Controllers\DashboardStateController;
+use App\Http\Controllers\RcsaItemApprovalController;
 use App\Http\Controllers\RcsaReportController;
 use Illuminate\Support\Facades\Route;
 
@@ -34,6 +35,16 @@ Route::middleware('auth')->group(function () {
     Route::patch('/dashboard/records/{module}/{id}/status', [DashboardRecordController::class, 'updateStatus'])->name('dashboard.records.status');
     Route::delete('/dashboard/records/{module}/{id}', [DashboardRecordController::class, 'destroy'])->name('dashboard.records.destroy');
 
+    Route::get('/rcsa/item-approvals', [RcsaItemApprovalController::class, 'index'])
+        ->middleware('role:hq')
+        ->name('rcsa.item-approvals.index');
+    Route::post('/rcsa/item-approvals/{template}/approve', [RcsaItemApprovalController::class, 'approve'])
+        ->middleware('role:hq')
+        ->name('rcsa.item-approvals.approve');
+    Route::post('/rcsa/item-approvals/{template}/reject', [RcsaItemApprovalController::class, 'reject'])
+        ->middleware('role:hq')
+        ->name('rcsa.item-approvals.reject');
+
     Route::get('/rcsa/reports', [RcsaReportController::class, 'index'])->name('rcsa.reports.index');
     Route::post('/rcsa/reports/periods', [RcsaReportController::class, 'storePeriod'])
         ->middleware('role:hq')
@@ -48,5 +59,14 @@ Route::middleware('auth')->group(function () {
         ->name('rcsa.reports.extend');
     Route::get('/rcsa/reports/branch-history', [RcsaReportController::class, 'branchHistory'])->name('rcsa.reports.branch-history');
     Route::get('/rcsa/reports/submissions/{submission}', [RcsaReportController::class, 'submission'])->name('rcsa.reports.submission');
+    Route::get('/rcsa/reports/submissions/{submission}/view', [RcsaReportController::class, 'submissionView'])->name('rcsa.reports.submission.view');
+    Route::get('/rcsa/reports/submissions/{submission}/export/csv', [RcsaReportController::class, 'exportCsv'])->name('rcsa.reports.submission.export.csv');
+    Route::get('/rcsa/reports/submissions/{submission}/export/excel', [RcsaReportController::class, 'exportExcel'])->name('rcsa.reports.submission.export.excel');
+    Route::get('/rcsa/reports/submissions/{submission}/import/template', [RcsaReportController::class, 'importTemplate'])
+        ->middleware('role:hq')
+        ->name('rcsa.reports.submission.import.template');
+    Route::post('/rcsa/reports/submissions/{submission}/import', [RcsaReportController::class, 'importItems'])
+        ->middleware('role:hq')
+        ->name('rcsa.reports.submission.import');
     Route::get('/rcsa/workspace/{period}', [RcsaReportController::class, 'workspace'])->name('rcsa.workspace');
 });

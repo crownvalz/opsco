@@ -20,6 +20,7 @@ class DashboardController extends Controller
         return view('dashboard.index', [
             'initialState' => $payload['state'],
             'initialOptions' => $payload['options'],
+            'initialPendingApprovals' => $payload['rcsaPendingApprovals'] ?? [],
             'authUser' => $user->toDashboardAuth(),
             'appName' => config('app.name', 'OpsControl'),
         ]);

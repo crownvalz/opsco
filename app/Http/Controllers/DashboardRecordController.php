@@ -31,10 +31,19 @@ class DashboardRecordController extends Controller
             return response()->json(['message' => $e->getMessage()], 403);
         }
         $this->assertRcsaEditable($module, $payload['branch'] ?? null);
-        $record = $this->records->create($module, $payload);
+        try {
+            $record = $this->records->create($module, $payload);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        $message = 'Record created successfully.';
+        if ($module === 'rcsa' && ($record['approvalStatus'] ?? null) === 'pending') {
+            $message = 'RCSA item submitted for Head Office approval.';
+        }
 
         return response()->json([
-            'message' => 'Record created successfully.',
+            'message' => $message,
             'record' => $record,
         ], 201);
     }
@@ -49,7 +58,11 @@ class DashboardRecordController extends Controller
             return response()->json(['message' => $e->getMessage()], 403);
         }
         $this->assertRcsaEditable($module, $payload['branch'] ?? null, $id);
-        $record = $this->records->update($module, $id, $payload);
+        try {
+            $record = $this->records->update($module, $id, $payload);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         return response()->json([
             'message' => 'Record updated successfully.',
@@ -78,7 +91,11 @@ class DashboardRecordController extends Controller
     {
         $this->assertModule($module);
         $this->assertRcsaEditable($module, null, $id);
-        $this->records->delete($module, $id);
+        try {
+            $this->records->delete($module, $id);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 403);
+        }
 
         return response()->json([
             'message' => 'Record deleted successfully.',

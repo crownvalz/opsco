@@ -5,6 +5,9 @@ namespace App\Services\Dashboard;
 use App\Models\Licence;
 use App\Models\MaintenanceIssue;
 use App\Models\RcsaAssessment;
+use App\Models\RcsaTemplate;
+use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -56,6 +59,13 @@ class DashboardRecordService
 
     public function delete(string $module, int $id): void
     {
+        if ($module === 'rcsa') {
+            $user = $this->currentUser();
+            if ($user && $user->isBranch()) {
+                throw new InvalidArgumentException('Branch users cannot delete RCSA items.');
+            }
+        }
+
         $this->model($module)::query()->whereKey($id)->delete();
     }
 
@@ -113,22 +123,57 @@ class DashboardRecordService
 
     private function createRcsa(array $payload): RcsaAssessment
     {
-        return RcsaAssessment::create([
-            'branch_id' => $this->lookup->branchId($payload['branch']),
-            'rcsa_template_id' => $this->lookup->resolveRcsaTemplateId(
-                $payload['category'],
-                $payload['item'] ?? $payload['title'] ?? ''
-            ),
-            'status' => $payload['status'] ?? 'N/E',
-            'remarks' => $payload['remarks'] ?? '',
-            'action_plan' => $payload['actionPlan'] ?? '',
-            'target_date' => $payload['targetDate'] ?: null,
+        $user = $this->currentUser();
+        $branchId = $this->lookup->branchId($payload['branch']);
+        $item = trim((string) ($payload['item'] ?? $payload['title'] ?? ''));
+        $category = trim((string) ($payload['category'] ?? ''));
+
+        $existing = RcsaTemplate::query()
+            ->whereHas('category', fn ($query) => $query->where('module', 'rcsa')->where('name', $category))
+            ->where('item', $item)
+            ->where('approval_status', RcsaTemplate::APPROVAL_APPROVED)
+            ->first();
+
+        $requiresApproval = $user?->isBranch() && ! $existing;
+
+        $templateId = $this->lookup->resolveRcsaTemplateId($category, $item, [
+            'requiresApproval' => $requiresApproval,
+            'user' => $user,
+            'branchId' => $branchId,
         ]);
+
+        return RcsaAssessment::query()->firstOrCreate(
+            [
+                'branch_id' => $branchId,
+                'rcsa_template_id' => $templateId,
+            ],
+            [
+                'status' => $payload['status'] ?? 'N/E',
+                'remarks' => $payload['remarks'] ?? '',
+                'action_plan' => $payload['actionPlan'] ?? '',
+                'target_date' => ($payload['targetDate'] ?? null) ?: null,
+            ],
+        );
     }
 
     private function updateRcsa(int $id, array $payload): void
     {
-        $row = RcsaAssessment::query()->findOrFail($id);
+        $row = RcsaAssessment::query()->with('template')->findOrFail($id);
+        $user = $this->currentUser();
+
+        if ($user?->isBranch()) {
+            $row->fill([
+                'status' => $payload['status'] ?? $row->status,
+                'remarks' => $payload['remarks'] ?? $row->remarks,
+                'action_plan' => $payload['actionPlan'] ?? $row->action_plan,
+                'target_date' => array_key_exists('targetDate', $payload)
+                    ? ($payload['targetDate'] ?: null)
+                    : $row->target_date,
+            ])->save();
+
+            return;
+        }
+
         $row->fill([
             'branch_id' => $this->lookup->branchId($payload['branch']),
             'rcsa_template_id' => $this->lookup->resolveRcsaTemplateId(
@@ -147,7 +192,7 @@ class DashboardRecordService
         $state = $this->state->state();
         $row = collect($state[$module])->firstWhere('id', $id);
 
-        if (!$row) {
+        if (! $row) {
             throw new InvalidArgumentException('Record not found after save.');
         }
 
@@ -162,5 +207,12 @@ class DashboardRecordService
             'rcsa' => RcsaAssessment::class,
             default => throw new InvalidArgumentException('Unknown module.'),
         };
+    }
+
+    private function currentUser(): ?User
+    {
+        $user = Auth::user();
+
+        return $user instanceof User ? $user : null;
     }
 }

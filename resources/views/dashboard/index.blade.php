@@ -5,13 +5,13 @@
     <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 shadow-sm transition-colors duration-200">
         <div class="max-w-12xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
             <div class="flex items-center space-x-3">
-                <div class="bg-azania-navy dark:bg-blue-600 text-white p-2.5 rounded-xl shadow-sm">
+                <div class="bg-brand-navy dark:bg-blue-600 text-white p-2.5 rounded-xl shadow-sm">
                     <i class="fa-solid fa-building-columns text-base"></i>
                 </div>
                 <div>
                     <div class="flex items-center space-x-2">
-                        <h1 class="font-brand font-bold text-slate-900 dark:text-white text-base sm:text-xl">AZANIA BANK PLC</h1>
-                        <span class="bg-blue-50 dark:bg-blue-950/60 text-azania-navy dark:text-blue-400 border border-blue-200 dark:border-blue-800 text-[10px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider">Risk & Audit</span>
+                        <h1 class="font-brand font-bold text-slate-900 dark:text-white text-base sm:text-xl">MONO COMMERCIAL BANK PLC</h1>
+                        <span class="bg-blue-50 dark:bg-blue-950/60 text-brand-navy dark:text-blue-400 border border-blue-200 dark:border-blue-800 text-[10px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider">Risk & Audit</span>
                     </div>
                 </div>
             </div>
@@ -28,7 +28,7 @@
                     <i id="themeToggleIcon" class="fa-solid fa-moon text-sm"></i>
                 </button>
 
-                <button type="button" data-action="open-add" id="headerAddBtn" class="bg-azania-navy hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm transition flex items-center space-x-2 shadow-sm">
+                <button type="button" data-action="open-add" id="headerAddBtn" class="bg-brand-navy hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm transition flex items-center space-x-2 shadow-sm">
                     <i class="fa-solid fa-plus text-amber-400"></i>
                     <span id="headerAddBtnLabel">Add</span>
                 </button>
@@ -36,6 +36,10 @@
                 <button type="button" data-action="export-csv" class="bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 transition flex items-center space-x-1.5" title="Export CSV">
                     <i class="fa-solid fa-file-csv text-emerald-600 dark:text-emerald-400"></i>
                     <span class="hidden md:inline">Export</span>
+                </button>
+                <button type="button" id="headerRcsaImportBtn" class="hidden bg-violet-700 hover:bg-violet-800 text-white px-3 py-2 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5 shadow-sm" title="Upload RCSA CSV or Excel (HQ)">
+                    <i class="fa-solid fa-file-import"></i>
+                    <span class="hidden md:inline">Upload CSV / Excel</span>
                 </button>
                 <button type="button" data-action="reset-data" class="hq-only bg-slate-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-800 transition flex items-center space-x-1.5" title="Reset Default Excel Data">
                     <i class="fa-solid fa-arrow-rotate-left text-xs"></i>
@@ -88,7 +92,7 @@
                 <div class="relative">
                     <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
                     <input type="text" id="searchInput" placeholder="Search..."
-                        class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:border-azania-navy dark:focus:border-blue-500 transition">
+                        class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:border-brand-navy dark:focus:border-blue-500 transition">
                 </div>
                 <div>
                     <select id="branchFilter" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 focus:bg-white dark:focus:bg-slate-900 focus:outline-none">
@@ -121,8 +125,8 @@
                     </div>
                     <div class="flex items-center space-x-3">
                         <label class="text-xs text-slate-600 dark:text-slate-400 font-medium">Show Resolved:</label>
-                        <input type="checkbox" id="toggleResolvedCheck" class="w-4 h-4 text-azania-navy rounded border-slate-300 dark:border-slate-700 dark:bg-slate-800 focus:ring-azania-navy">
-                        <button type="button" data-action="open-add" data-module="maintenance" class="bg-azania-navy hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+                        <input type="checkbox" id="toggleResolvedCheck" class="w-4 h-4 text-brand-navy rounded border-slate-300 dark:border-slate-700 dark:bg-slate-800 focus:ring-brand-navy">
+                        <button type="button" data-action="open-add" data-module="maintenance" class="bg-brand-navy hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
                             <i class="fa-solid fa-plus text-amber-300"></i>
                             <span>Add</span>
                         </button>
@@ -160,7 +164,7 @@
                             <h2 class="text-sm font-bold text-slate-900 dark:text-white">Licences</h2>
                         </div>
                     </div>
-                    <button type="button" data-action="open-add" data-module="licences" class="bg-azania-navy hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 self-start sm:self-auto">
+                    <button type="button" data-action="open-add" data-module="licences" class="bg-brand-navy hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 self-start sm:self-auto">
                         <i class="fa-solid fa-plus text-amber-300"></i>
                         <span>Add</span>
                     </button>
@@ -197,11 +201,22 @@
                 </div>
             </div>
 
+            <div id="rcsaPendingApprovalsPanel" class="hq-only hidden bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/50 rounded-xl shadow-sm p-4 space-y-3">
+                <div class="flex items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-900 dark:text-white">Pending RCSA item approvals</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Branch-proposed control items waiting for Head Office review.</p>
+                    </div>
+                    <span id="rcsaPendingCount" class="text-[10px] font-bold uppercase tracking-wide px-2 py-1 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">0 pending</span>
+                </div>
+                <div id="rcsaPendingApprovalsList" class="space-y-2"></div>
+            </div>
+
             <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4 space-y-3">
                 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div>
-                        <h2 class="text-sm font-bold text-slate-900 dark:text-white" id="rcsaFlowTitle">Monthly flow</h2>
-                        <p class="text-xs text-slate-500 dark:text-slate-400" id="rcsaFlowHint">Draft → Submit → Unlock → Edit → Submit</p>
+                        <h2 class="text-sm font-bold text-slate-900 dark:text-white" id="rcsaFlowTitle">Monthly RCSA report</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400" id="rcsaFlowHint">Prepare from the 10th → Submit 1st–10th of next month</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <select id="rcsaMonthSelect" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs font-semibold"></select>
@@ -210,7 +225,10 @@
                     </div>
                 </div>
                 <div class="flex flex-wrap items-center gap-2" id="rcsaFlowActions">
-                    <button type="button" id="rcsaSubmitBtn" class="branch-action bg-indigo-700 hover:bg-indigo-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                    <button type="button" id="rcsaWorkspaceBtn" class="hidden bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i><span>Open Workspace</span>
+                    </button>
+                    <button type="button" id="rcsaSubmitBtn" class="branch-action hidden bg-indigo-700 hover:bg-indigo-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
                         <i class="fa-solid fa-paper-plane"></i><span>Submit</span>
                     </button>
                     <button type="button" id="rcsaUnlockBtn" class="hidden bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
@@ -219,20 +237,14 @@
                     <button type="button" id="rcsaExtendBtn" class="hq-only hidden bg-sky-700 hover:bg-sky-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
                         <i class="fa-solid fa-calendar-plus"></i><span>Extend Days</span>
                     </button>
-                    <button type="button" id="rcsaWorkspaceBtn" class="hidden bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-                        <i class="fa-solid fa-arrow-up-right-from-square"></i><span>Open Workspace</span>
-                    </button>
-                    <button type="button" data-action="open-add" data-module="rcsa" id="rcsaAddBtn" class="branch-action bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-                        <i class="fa-solid fa-plus"></i><span>Add</span>
-                    </button>
                 </div>
             </div>
 
             <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden flex flex-col">
                 <div class="p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900 flex items-center justify-between gap-3">
                     <div>
-                        <h2 class="text-sm font-bold text-slate-900 dark:text-white">RCSA</h2>
-                        <p class="text-xs text-slate-500 dark:text-slate-400" id="rcsaCountSummary">0 items</p>
+                        <h2 class="text-sm font-bold text-slate-900 dark:text-white">RCSA preview</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400" id="rcsaCountSummary">0 items · edit in Workspace</p>
                     </div>
                 </div>
 
@@ -317,8 +329,8 @@
                         <p class="text-xs text-slate-500 dark:text-slate-400" id="branchReportsMeta">Your branch submission history</p>
                     </div>
                     <button type="button" id="branchGoRcsaBtn" class="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-                        <i class="fa-solid fa-clipboard-check"></i>
-                        <span>Work on current RCSA</span>
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                        <span>Open Workspace</span>
                     </button>
                 </div>
                 <div class="overflow-x-auto custom-scrollbar">
@@ -343,6 +355,7 @@
     @include('dashboard.partials.modal')
     @include('dashboard.partials.report-modal')
     @include('dashboard.partials.extend-modal')
+    @include('dashboard.partials.rcsa-import-modal')
     @include('dashboard.partials.confirm-modal')
     @include('dashboard.partials.toast')
 @endsection

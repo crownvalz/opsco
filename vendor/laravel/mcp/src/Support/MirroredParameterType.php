@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Laravel\Mcp\Support;
 
-use Laravel\Mcp\Transport\HeaderValue;
-
 enum MirroredParameterType: string
 {
     case String = 'string';
@@ -25,18 +23,6 @@ enum MirroredParameterType: string
             self::String => is_string($value) ? $value : null,
             self::Boolean => is_bool($value) ? ($value ? 'true' : 'false') : null,
             self::Integer => $this->stringifyInteger($value),
-        };
-    }
-
-    public function matches(string $header, mixed $value): bool
-    {
-        $expected = $this->stringify($value);
-        $header = HeaderValue::fromHeader($header)->value;
-
-        return match (true) {
-            $expected === null => false,
-            $this === self::Integer => is_numeric($header) && (float) $header === (float) $expected,
-            default => $header === $expected,
         };
     }
 
