@@ -65,14 +65,14 @@
         updateHeaderAddLabel(tabName);
 
         document.querySelectorAll('.tab-btn').forEach((btn) => {
-            btn.className = 'tab-btn flex-1 min-w-[150px] py-2.5 px-4 rounded-lg text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/50 dark:hover:bg-slate-800/50 transition flex items-center justify-center gap-2';
+            btn.classList.remove('is-active');
         });
         document.querySelectorAll('.tab-content').forEach((content) => content.classList.add('hidden'));
 
         const activeBtn = document.getElementById(`tab-${tabName}`);
         const activeContent = document.getElementById(`module-${tabName}`);
         if (activeBtn) {
-            activeBtn.className = 'tab-btn flex-1 min-w-[150px] py-2.5 px-4 rounded-lg text-xs sm:text-sm font-bold bg-white dark:bg-slate-800 text-brand-navy dark:text-blue-400 shadow-sm border border-slate-200 dark:border-slate-700 transition flex items-center justify-center gap-2';
+            activeBtn.classList.add('is-active');
         }
         if (activeContent) activeContent.classList.remove('hidden');
 
@@ -136,22 +136,22 @@
                 const roleText = auth.isDirector
                     ? 'Director of Operations · Review pending issues by branch and monthly submissions'
                     : 'Head Office Admin · Monitor submissions, reopen reports, extend deadlines';
-                banner.className = 'bg-blue-50/80 dark:bg-blue-950/40 border-b border-blue-100 dark:border-blue-900/40 px-4 sm:px-8 py-2 text-xs flex items-center justify-between transition-colors duration-200';
+                banner.className = 'border-b border-teal-100 dark:border-teal-900/40 bg-teal-50/80 dark:bg-teal-950/30 px-4 sm:px-8 py-2 text-xs flex items-center justify-between transition-colors duration-200';
                 banner.innerHTML = `
-                    <div class="flex items-center space-x-2 text-brand-navy dark:text-blue-400 font-semibold">
-                        <i class="fa-solid fa-building-columns"></i>
+                    <div class="flex items-center space-x-2 text-brand-navy dark:text-teal-300 font-semibold">
+                        <i class="fa-solid fa-clipboard-check"></i>
                         <span>${Render.escapeHtml(roleText)}</span>
                     </div>
-                    <span class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">Signed in securely</span>
+                    <span class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">Officemate RCSA · UAT</span>
                 `;
             } else {
-                banner.className = 'bg-amber-50/90 dark:bg-amber-950/30 border-b border-amber-100 dark:border-amber-900/40 px-4 sm:px-8 py-2 text-xs flex items-center justify-between transition-colors duration-200';
+                banner.className = 'border-b border-amber-100 dark:border-amber-900/40 bg-amber-50/90 dark:bg-amber-950/30 px-4 sm:px-8 py-2 text-xs flex items-center justify-between transition-colors duration-200';
                 banner.innerHTML = `
                     <div class="flex items-center space-x-2 text-amber-800 dark:text-amber-400 font-semibold">
                         <i class="fa-solid fa-store"></i>
                         <span>${Render.escapeHtml(currentUserSession)} · Branch self-assessment</span>
                     </div>
-                    <span class="text-[11px] text-amber-700/80 dark:text-amber-300/80 hidden sm:inline">Only your branch data</span>
+                    <span class="text-[11px] text-amber-700/80 dark:text-amber-300/80 hidden sm:inline">Officemate RCSA · UAT</span>
                 `;
             }
         }

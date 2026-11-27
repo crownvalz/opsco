@@ -1,8 +1,8 @@
 @extends('layouts.auth')
 
 @section('title', 'Sign in')
-@section('hero_title', 'Welcome back to OpsControl.')
-@section('hero_text', 'Sign in as Head Office to monitor branches, or as a Branch user to submit your RCSA.')
+@section('hero_title', 'Welcome back to Officemate RCSA System UAT.')
+@section('hero_text', 'Sign in as Head Office or Director to oversee branches, or as a Branch user to submit your RCSA.')
 
 @section('content')
     <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8">

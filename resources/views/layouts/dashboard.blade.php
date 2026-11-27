@@ -4,10 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $title ?? 'Mono Commercial Bank Plc - Risk, Compliance & Maintenance Platform' }}</title>
+    <title>{{ $title ?? ($appName ?? config('app.name', 'Officemate RCSA System UAT')) }}</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}">
     <script>
         tailwind.config = {
@@ -16,15 +16,15 @@
                 extend: {
                     colors: {
                         brand: {
-                            navy: '#1e3a8a',
-                            navyDark: '#0f172a',
-                            blue: '#2563eb',
-                            gold: '#d97706',
-                            goldLight: '#fef3c7'
+                            navy: '#0f4c5c',
+                            navyDark: '#0b2e38',
+                            blue: '#147a8c',
+                            gold: '#c9782b',
+                            goldLight: '#fff1df'
                         }
                     },
                     fontFamily: {
-                        sans: ['Noto Sans', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif']
+                        sans: ['Manrope', 'Segoe UI', 'Helvetica Neue', 'Arial', 'sans-serif']
                     },
                     fontSize: {
                         xs: ['0.75rem', { lineHeight: '1.25' }],

@@ -17,7 +17,7 @@ RUN composer install --no-dev --no-scripts --no-interaction --prefer-dist --opti
 
 FROM node:22-bookworm AS frontend
 WORKDIR /app
-COPY package.json .npmrc ./
+COPY package.json package-lock.json* ./
 RUN npm install --ignore-scripts
 COPY vite.config.js ./
 COPY resources ./resources

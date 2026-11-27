@@ -1,7 +1,7 @@
 @extends('layouts.auth')
 
 @section('title', 'Create account')
-@section('hero_title', 'Create your OpsControl account.')
+@section('hero_title', 'Create your Officemate RCSA UAT account.')
 @section('hero_text', 'Pick Head Office for monitoring, or Branch to work only on your branch RCSA.')
 
 @section('content')

@@ -2,6 +2,11 @@
 set -euo pipefail
 
 PORT="${PORT:-8080}"
+
+# Prefer the Railway volume when present so ephemeral container paths are never used.
+if [[ -d /data ]]; then
+    DB_DATABASE="/data/database.sqlite"
+fi
 DB_DATABASE="${DB_DATABASE:-/data/database.sqlite}"
 
 mkdir -p "$(dirname "${DB_DATABASE}")"
@@ -11,10 +16,25 @@ fi
 
 export DB_CONNECTION="${DB_CONNECTION:-sqlite}"
 export DB_DATABASE
+# Keep request-time config from falling back to /app/database/database.sqlite.
+unset DB_URL || true
+rm -f /app/.env /app/bootstrap/cache/config.php || true
 
-php artisan config:clear
-php artisan route:clear
-php artisan view:clear
+mkdir -p \
+    storage/framework/cache/data \
+    storage/framework/sessions \
+    storage/framework/views \
+    storage/logs \
+    bootstrap/cache \
+    database
+
+php artisan config:clear --no-interaction || true
+php artisan route:clear --no-interaction || true
+php artisan view:clear --no-interaction || true
+
+if [[ ! -e public/storage ]]; then
+    php artisan storage:link --force --no-interaction || true
+fi
 
 php artisan migrate --force --no-interaction
 

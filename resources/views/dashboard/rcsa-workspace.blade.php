@@ -25,16 +25,19 @@
         }
     @endphp
 
-    <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 shadow-sm">
+    <header class="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-950/90 backdrop-blur-xl">
         <div class="max-w-12xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
-                <div class="bg-emerald-700 text-white p-2.5 rounded-xl shadow-sm">
+                <div class="h-10 w-10 rounded-2xl bg-gradient-to-br from-brand-navy to-brand-blue text-white flex items-center justify-center shadow-sm">
                     <i class="fa-solid fa-clipboard-check"></i>
                 </div>
                 <div class="min-w-0">
-                    <h1 class="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate">RCSA Workspace</h1>
+                    <div class="flex items-center gap-2">
+                        <h1 class="font-extrabold text-slate-900 dark:text-white text-sm sm:text-base truncate">Assessment Workspace</h1>
+                        <span class="hidden sm:inline rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-bold px-2 py-0.5 uppercase tracking-[0.14em]">UAT</span>
+                    </div>
                     <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        {{ $checklist['period']['label'] ?? '' }} · {{ $branch }}
+                        Officemate RCSA · {{ $checklist['period']['label'] ?? '' }} · {{ $branch }}
                     </p>
                 </div>
             </div>

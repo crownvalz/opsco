@@ -1,65 +1,74 @@
 @extends('layouts.dashboard')
 
 @section('content')
-    <!-- Top Executive Header -->
-    <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 shadow-sm transition-colors duration-200">
-        <div class="max-w-12xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-            <div class="flex items-center space-x-3">
-                <div class="bg-brand-navy dark:bg-blue-600 text-white p-2.5 rounded-xl shadow-sm">
-                    <i class="fa-solid fa-building-columns text-base"></i>
-                </div>
-                <div>
-                    <div class="flex items-center space-x-2">
-                        <h1 class="font-brand font-bold text-slate-900 dark:text-white text-base sm:text-xl">MONO COMMERCIAL BANK PLC</h1>
-                        <span class="bg-blue-50 dark:bg-blue-950/60 text-brand-navy dark:text-blue-400 border border-blue-200 dark:border-blue-800 text-[10px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider">Risk & Audit</span>
+    <header class="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-950/90 backdrop-blur-xl transition-colors duration-200">
+        <div class="max-w-12xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="h-[4.25rem] flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="shrink-0 h-11 w-11 rounded-2xl bg-gradient-to-br from-brand-navy to-brand-blue text-white flex items-center justify-center shadow-sm">
+                        <i class="fa-solid fa-clipboard-check text-base"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h1 class="font-brand font-extrabold text-slate-900 dark:text-white text-base sm:text-lg tracking-tight truncate">Officemate RCSA System</h1>
+                            <span class="shrink-0 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-bold px-2.5 py-0.5 uppercase tracking-[0.14em]">UAT</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Branch self-assessment · Head Office oversight</p>
                     </div>
                 </div>
-            </div>
 
-            <div class="flex items-center space-x-2 sm:space-x-3">
-                <div class="hidden sm:flex flex-col items-end leading-tight mr-1">
-                    <span id="authUserName" class="text-xs font-bold text-slate-800 dark:text-slate-100">{{ $authUser['name'] ?? 'User' }}</span>
-                    <span id="authUserMeta" class="text-[10px] text-slate-500 dark:text-slate-400">
-                        {{ $authUser['roleLabel'] ?? (($authUser['canOversee'] ?? false) ? 'Head Office' : ($authUser['branch'] ?? 'Branch')) }}
-                    </span>
-                </div>
+                <div class="flex items-center gap-2 sm:gap-2.5">
+                    <div class="hidden md:flex items-center gap-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900 px-3 py-1.5">
+                        <div class="h-8 w-8 rounded-xl bg-brand-navy/10 dark:bg-brand-blue/20 text-brand-navy dark:text-teal-300 flex items-center justify-center text-[11px] font-extrabold">
+                            {{ strtoupper(substr($authUser['name'] ?? 'U', 0, 1)) }}
+                        </div>
+                        <div class="leading-tight">
+                            <span id="authUserName" class="block text-xs font-bold text-slate-800 dark:text-slate-100">{{ $authUser['name'] ?? 'User' }}</span>
+                            <span id="authUserMeta" class="block text-[10px] text-slate-500 dark:text-slate-400">
+                                {{ $authUser['roleLabel'] ?? (($authUser['canOversee'] ?? false) ? 'Head Office' : ($authUser['branch'] ?? 'Branch')) }}
+                            </span>
+                        </div>
+                    </div>
 
-                <button type="button" data-action="toggle-theme" class="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-amber-400 p-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 transition flex items-center justify-center" title="Toggle Dark/Light Mode">
-                    <i id="themeToggleIcon" class="fa-solid fa-moon text-sm"></i>
-                </button>
-
-                <button type="button" data-action="open-add" id="headerAddBtn" class="bg-brand-navy hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm transition flex items-center space-x-2 shadow-sm">
-                    <i class="fa-solid fa-plus text-amber-400"></i>
-                    <span id="headerAddBtnLabel">New record</span>
-                </button>
-                <div class="h-5 w-px bg-slate-200 dark:bg-slate-800 hidden sm:block"></div>
-                <button type="button" data-action="export-csv" class="bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 transition flex items-center space-x-1.5" title="Download CSV">
-                    <i class="fa-solid fa-file-csv text-emerald-600 dark:text-emerald-400"></i>
-                    <span class="hidden md:inline">Download</span>
-                </button>
-                <button type="button" id="headerRcsaImportBtn" class="hidden admin-only bg-violet-700 hover:bg-violet-800 text-white px-3 py-2 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5 shadow-sm" title="Upload RCSA file (Admin)">
-                    <i class="fa-solid fa-file-import"></i>
-                    <span class="hidden md:inline">Upload file</span>
-                </button>
-                <button type="button" data-action="reset-data" class="admin-only bg-slate-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-800 transition flex items-center space-x-1.5" title="Restore starter data (Admin only)">
-                    <i class="fa-solid fa-arrow-rotate-left text-xs"></i>
-                    <span class="hidden lg:inline">Restore data</span>
-                </button>
-                <form method="POST" action="{{ route('logout') }}">
-                    @csrf
-                    <button type="submit" class="bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 transition flex items-center space-x-1.5" title="Sign out">
-                        <i class="fa-solid fa-right-from-bracket text-rose-500"></i>
-                        <span class="hidden md:inline">Sign out</span>
+                    <button type="button" data-action="toggle-theme" class="nav-icon-btn" title="Toggle theme">
+                        <i id="themeToggleIcon" class="fa-solid fa-moon text-sm"></i>
                     </button>
-                </form>
+
+                    <button type="button" data-action="open-add" id="headerAddBtn" class="inline-flex items-center gap-2 rounded-xl bg-brand-navy hover:bg-brand-navyDark dark:bg-brand-blue dark:hover:bg-teal-700 text-white px-3.5 py-2 text-xs sm:text-sm font-semibold transition shadow-sm">
+                        <i class="fa-solid fa-plus text-amber-300"></i>
+                        <span id="headerAddBtnLabel">New record</span>
+                    </button>
+
+                    <div class="hidden sm:flex items-center gap-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900 p-1">
+                        <button type="button" data-action="export-csv" class="nav-chip-btn" title="Download CSV">
+                            <i class="fa-solid fa-file-csv text-emerald-600 dark:text-emerald-400"></i>
+                            <span class="hidden lg:inline">Download</span>
+                        </button>
+                        <button type="button" id="headerRcsaImportBtn" class="hidden admin-only nav-chip-btn" title="Upload RCSA file (Admin)">
+                            <i class="fa-solid fa-file-import text-teal-700 dark:text-teal-300"></i>
+                            <span class="hidden lg:inline">Upload</span>
+                        </button>
+                        <button type="button" data-action="reset-data" class="admin-only nav-chip-btn hover:!text-rose-600 dark:hover:!text-rose-400" title="Restore starter data (Admin only)">
+                            <i class="fa-solid fa-arrow-rotate-left text-xs"></i>
+                            <span class="hidden xl:inline">Restore</span>
+                        </button>
+                    </div>
+
+                    <form method="POST" action="{{ route('logout') }}">
+                        @csrf
+                        <button type="submit" class="nav-icon-btn" title="Sign out">
+                            <i class="fa-solid fa-right-from-bracket text-rose-500"></i>
+                        </button>
+                    </form>
+                </div>
             </div>
         </div>
     </header>
 
-    <div id="sessionPrivilegeBanner" class="bg-blue-50/80 dark:bg-blue-950/40 border-b border-blue-100 dark:border-blue-900/40 px-4 sm:px-8 py-2 text-xs flex items-center justify-between transition-colors duration-200"></div>
+    <div id="sessionPrivilegeBanner" class="border-b border-teal-100 dark:border-teal-900/40 bg-teal-50/80 dark:bg-teal-950/30 px-4 sm:px-8 py-2 text-xs flex items-center justify-between transition-colors duration-200"></div>
 
     <main class="flex-grow max-w-12xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        <section id="assessmentStartCard" class="hidden rounded-2xl border border-emerald-200 dark:border-emerald-900/50 bg-gradient-to-br from-emerald-50 via-white to-sky-50 dark:from-emerald-950/40 dark:via-slate-900 dark:to-slate-900 p-5 sm:p-6 shadow-sm">
+        <section id="assessmentStartCard" class="hidden rounded-2xl border border-emerald-200 dark:border-emerald-900/50 bg-gradient-to-br from-emerald-50 via-white to-teal-50 dark:from-emerald-950/40 dark:via-slate-900 dark:to-slate-900 p-5 sm:p-6 shadow-sm">
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div class="space-y-1.5 max-w-2xl">
                     <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Branch self-assessment</p>
@@ -71,7 +80,7 @@
                         <i class="fa-solid fa-play"></i>
                         <span>Start Monthly Self Assessment</span>
                     </button>
-                    <button type="button" id="continueAssessmentBtn" class="hidden bg-indigo-700 hover:bg-indigo-800 text-white px-4 py-2.5 rounded-xl text-sm font-semibold shadow-sm flex items-center gap-2">
+                    <button type="button" id="continueAssessmentBtn" class="hidden bg-teal-700 hover:bg-teal-800 text-white px-4 py-2.5 rounded-xl text-sm font-semibold shadow-sm flex items-center gap-2">
                         <i class="fa-solid fa-arrow-right"></i>
                         <span>Continue Assessment</span>
                     </button>
@@ -81,31 +90,31 @@
 
         <section id="kpiContainer" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></section>
 
-        <div class="bg-slate-200/80 dark:bg-slate-900 p-1.5 rounded-xl flex flex-wrap gap-1.5 border border-slate-300/80 dark:border-slate-800">
-            <button type="button" data-tab="maintenance" id="tab-maintenance" class="tab-btn flex-1 min-w-[150px] py-2.5 px-4 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-2">
+        <nav class="app-tab-nav" aria-label="Primary modules">
+            <button type="button" data-tab="maintenance" id="tab-maintenance" class="tab-btn">
                 <i class="fa-solid fa-screwdriver-wrench text-amber-600 dark:text-amber-400"></i>
                 <span>Open Issues</span>
-                <span id="badgePendingCount" class="ml-1 bg-amber-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">0</span>
+                <span id="badgePendingCount" class="tab-badge bg-amber-500">0</span>
             </button>
 
-            <button type="button" data-tab="licences" id="tab-licences" class="tab-btn flex-1 min-w-[150px] py-2.5 px-4 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-2">
-                <i class="fa-solid fa-award text-blue-600 dark:text-blue-400"></i>
+            <button type="button" data-tab="licences" id="tab-licences" class="tab-btn">
+                <i class="fa-solid fa-award text-sky-600 dark:text-sky-400"></i>
                 <span>Licences</span>
-                <span id="badgeLicenceAlert" class="ml-1 bg-rose-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">0</span>
+                <span id="badgeLicenceAlert" class="tab-badge bg-rose-500">0</span>
             </button>
 
-            <button type="button" data-tab="rcsa" id="tab-rcsa" class="tab-btn flex-1 min-w-[150px] py-2.5 px-4 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-2">
+            <button type="button" data-tab="rcsa" id="tab-rcsa" class="tab-btn">
                 <i class="fa-solid fa-clipboard-check text-emerald-600 dark:text-emerald-400"></i>
                 <span>Self Assessment</span>
-                <span id="badgeRcsaCount" class="ml-1 bg-slate-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">0</span>
+                <span id="badgeRcsaCount" class="tab-badge bg-slate-500">0</span>
             </button>
 
-            <button type="button" data-tab="reports" id="tab-reports" class="tab-btn flex-1 min-w-[150px] py-2.5 px-4 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-2">
-                <i class="fa-solid fa-calendar-check text-indigo-600 dark:text-indigo-400"></i>
+            <button type="button" data-tab="reports" id="tab-reports" class="tab-btn">
+                <i class="fa-solid fa-calendar-check text-teal-700 dark:text-teal-300"></i>
                 <span id="tabReportsLabel">Monthly Oversight</span>
-                <span id="badgeReportsPending" class="ml-1 bg-rose-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">0</span>
+                <span id="badgeReportsPending" class="tab-badge bg-rose-500">0</span>
             </button>
-        </div>
+        </nav>
 
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 shadow-sm">
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
