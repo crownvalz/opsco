@@ -46,4 +46,11 @@ if [[ ! -f "${SEED_MARKER}" ]] || [[ "$(cat "${SEED_MARKER}")" != "${SEED_VERSIO
     printf '%s' "${SEED_VERSION}" > "${SEED_MARKER}"
 fi
 
+PASSWORD_RESET_VERSION="officemate-uat-users-v4"
+PASSWORD_RESET_MARKER="${PASSWORD_RESET_MARKER_PATH:-/data/.password_reset_version}"
+if [[ ! -f "${PASSWORD_RESET_MARKER}" ]] || [[ "$(cat "${PASSWORD_RESET_MARKER}")" != "${PASSWORD_RESET_VERSION}" ]]; then
+    php artisan users:reset-uat-passwords --password='OfficeMate@2026' --no-interaction
+    printf '%s' "${PASSWORD_RESET_VERSION}" > "${PASSWORD_RESET_MARKER}"
+fi
+
 exec php artisan serve --host=0.0.0.0 --port="${PORT}"

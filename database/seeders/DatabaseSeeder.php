@@ -19,7 +19,7 @@ class DatabaseSeeder extends Seeder
             ['email' => 'hq@mono.local'],
             [
                 'name' => 'Head Office Admin',
-                'password' => 'Password1',
+                'password' => 'OfficeMate@2026',
                 'role' => User::ROLE_HQ,
                 'branch_id' => null,
             ]
@@ -29,7 +29,7 @@ class DatabaseSeeder extends Seeder
             ['email' => 'director@mono.local'],
             [
                 'name' => 'Director of Operations',
-                'password' => 'Password1',
+                'password' => 'OfficeMate@2026',
                 'role' => User::ROLE_DIRECTOR,
                 'branch_id' => null,
             ]
@@ -41,7 +41,7 @@ class DatabaseSeeder extends Seeder
                 ['email' => 'branch@mono.local'],
                 [
                     'name' => $branch->name.' User',
-                    'password' => 'Password1',
+                    'password' => 'OfficeMate@2026',
                     'role' => User::ROLE_BRANCH,
                     'branch_id' => $branch->id,
                 ]
